@@ -8,7 +8,7 @@ from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse
 from pydantic import BaseModel
 
-from engine import PRESETS, generate_ai_script, render_video, slugify
+from engine import PRESETS, generate_ai_script, render_kit_only, render_video, slugify
 
 BASE_DIR = Path(__file__).resolve().parent
 DATA_DIR = BASE_DIR / "data"
@@ -16,9 +16,8 @@ DATA_DIR.mkdir(parents=True, exist_ok=True)
 (DATA_DIR / "uploads").mkdir(parents=True, exist_ok=True)
 (DATA_DIR / "output").mkdir(parents=True, exist_ok=True)
 
-app = FastAPI(title="Viral Shorts Studio")
+app = FastAPI(title="Viral Shorts Studio v5")
 
-# In-memory job tracker
 JOBS: dict[str, dict[str, Any]] = {}
 
 
@@ -26,7 +25,10 @@ class AutoRequest(BaseModel):
     topic: str
     mode: str = "auto"
     language: str = "en"
+    output_type: str = "video"  # "video" or "kit"
     gemini_key: str = ""
+    pixabay_key: str = ""
+    pexels_key: str = ""
     voice: str = "auto"
     music_vibe: str = "energetic"
     highlight_color: str = "gold"
@@ -38,6 +40,9 @@ class AutoRequest(BaseModel):
 
 class PresetRequest(BaseModel):
     preset_id: str
+    output_type: str = "video"
+    pixabay_key: str = ""
+    pexels_key: str = ""
     voice: str = "auto"
     music_vibe: str = "energetic"
     highlight_color: str = "gold"
@@ -56,9 +61,11 @@ class ManualScene(BaseModel):
 class ManualRequest(BaseModel):
     title: str
     category: str = "TRUE STORY"
-    logo_query: str = ""
     language: str = "en"
+    output_type: str = "video"
     scenes: list[ManualScene]
+    pixabay_key: str = ""
+    pexels_key: str = ""
     voice: str = "auto"
     music_vibe: str = "energetic"
     highlight_color: str = "gold"
@@ -90,19 +97,28 @@ def _start_background(job_id: str, worker_fn):
         "message": "Başlatılıyor...",
         "video_url": None,
         "download_url": None,
+        "audio_url": None,
+        "srt_url": None,
+        "prompts": [],
         "error": None,
     }
 
     def runner():
         try:
-            out_path = worker_fn(job_id)
+            res = worker_fn(job_id)
+            v_path = res.get("video_path")
+            a_path = res.get("audio_path")
+            s_path = res.get("srt_path")
             JOBS[job_id].update({
                 "status": "done",
                 "step": 4,
                 "progress": 100,
-                "message": "Videon hazır!",
-                "video_url": f"/api/video/{out_path.name}",
-                "download_url": f"/api/download/{out_path.name}",
+                "message": "Hazır!",
+                "video_url": f"/api/media/{v_path.name}" if v_path else None,
+                "download_url": f"/api/download/{v_path.name}" if v_path else None,
+                "audio_url": f"/api/download/{a_path.name}" if a_path else None,
+                "srt_url": f"/api/download/{s_path.name}" if s_path else None,
+                "prompts": res.get("prompts") or [],
             })
         except Exception as exc:
             JOBS[job_id].update({
@@ -121,7 +137,11 @@ def serve_ui():
 
 @app.get("/api/health")
 def health():
-    return {"ok": True, "has_server_gemini_key": bool(os.getenv("GEMINI_API_KEY", "").strip())}
+    return {
+        "ok": True,
+        "has_server_gemini_key": bool(os.getenv("GEMINI_API_KEY", "").strip()),
+        "has_server_pixabay_key": bool(os.getenv("PIXABAY_API_KEY", "").strip()),
+    }
 
 
 @app.get("/api/presets")
@@ -144,21 +164,24 @@ def api_generate_auto(req: AutoRequest):
         raise HTTPException(status_code=400, detail="Lütfen önce bir konu yaz.")
     jid = f"vid_{uuid.uuid4().hex[:8]}"
 
-    def worker(job_id: str) -> Path:
+    def worker(job_id: str) -> dict:
         def cb(step, pct, msg):
             JOBS[job_id].update({"step": step, "progress": pct, "message": msg})
 
-        cb(1, 8, "Yapay zeka senaryoyu ve sahne planını yazıyor...")
+        cb(1, 8, "Yapay zeka senaryo ve sahne planını yazıyor...")
         script = generate_ai_script(req.topic.strip(), req.mode, req.language, req.gemini_key)
+        out_id = f"{slugify(req.topic)[:26]}_{job_id[-6:]}"
+        voice = _pick_voice(req.voice, req.language)
+
+        if req.output_type == "kit":
+            return render_kit_only(script, DATA_DIR, out_id, voice=voice, lang=req.language, elevenlabs_key=req.elevenlabs_key, elevenlabs_voice=req.elevenlabs_voice, progress_cb=cb)
+
         return render_video(
-            job=script,
-            data_dir=DATA_DIR,
-            out_id=f"{slugify(req.topic)[:28]}_{job_id[-6:]}",
-            voice=_pick_voice(req.voice, req.language),
-            music_vibe=req.music_vibe,
+            job=script, data_dir=DATA_DIR, out_id=out_id,
+            voice=voice, lang=req.language, music_vibe=req.music_vibe,
             highlight_color=req.highlight_color,
-            elevenlabs_key=req.elevenlabs_key,
-            elevenlabs_voice=req.elevenlabs_voice,
+            pixabay_key=req.pixabay_key, pexels_key=req.pexels_key,
+            elevenlabs_key=req.elevenlabs_key, elevenlabs_voice=req.elevenlabs_voice,
             custom_music=_resolve_upload(req.custom_music_id),
             fallback_clip=_resolve_upload(req.custom_clip_id),
             progress_cb=cb,
@@ -175,19 +198,23 @@ def api_generate_preset(req: PresetRequest):
     preset = PRESETS[req.preset_id]
     jid = f"pre_{uuid.uuid4().hex[:8]}"
 
-    def worker(job_id: str) -> Path:
+    def worker(job_id: str) -> dict:
         def cb(step, pct, msg):
             JOBS[job_id].update({"step": step, "progress": pct, "message": msg})
 
+        lang = preset["meta"]["lang"]
+        out_id = f"{req.preset_id}_{job_id[-6:]}"
+        voice = _pick_voice(req.voice, lang)
+
+        if req.output_type == "kit":
+            return render_kit_only(preset["job"], DATA_DIR, out_id, voice=voice, lang=lang, elevenlabs_key=req.elevenlabs_key, elevenlabs_voice=req.elevenlabs_voice, progress_cb=cb)
+
         return render_video(
-            job=preset["job"],
-            data_dir=DATA_DIR,
-            out_id=f"{req.preset_id}_{job_id[-6:]}",
-            voice=_pick_voice(req.voice, preset["meta"]["lang"]),
-            music_vibe=preset["job"].get("music_vibe") or req.music_vibe,
+            job=preset["job"], data_dir=DATA_DIR, out_id=out_id,
+            voice=voice, lang=lang, music_vibe=preset["job"].get("music_vibe") or req.music_vibe,
             highlight_color=req.highlight_color,
-            elevenlabs_key=req.elevenlabs_key,
-            elevenlabs_voice=req.elevenlabs_voice,
+            pixabay_key=req.pixabay_key, pexels_key=req.pexels_key,
+            elevenlabs_key=req.elevenlabs_key, elevenlabs_voice=req.elevenlabs_voice,
             custom_music=_resolve_upload(req.custom_music_id),
             fallback_clip=_resolve_upload(req.custom_clip_id),
             progress_cb=cb,
@@ -206,40 +233,41 @@ def api_generate_manual(req: ManualRequest):
 
     scenes_payload = []
     for idx, sc in enumerate(valid_scenes):
-        vis = (sc.visual or req.title or "cinematic").strip()
-        is_url = vis.startswith("http://") or vis.startswith("https://")
+        vis = (sc.visual or req.title or "cinematic city").strip()
         scenes_payload.append({
             "narration": sc.text.strip(),
-            "youtube_url": vis if is_url else None,
-            "youtube_search": None if is_url else vis,
-            "photo_query": req.title if is_url else vis,
+            "stock_query": vis,
+            "ai_prompt": f"Cinematic vertical 9:16 footage of {vis}, 4k sharp lighting",
             "badge": sc.badge.strip(),
+            "headline": req.title.strip(),
             "sfx": "reveal" if idx == len(valid_scenes) - 1 else ("impact" if idx == 2 else "whoosh"),
         })
 
     script = {
         "id": slugify(req.title),
         "mode": "story",
+        "lang": req.language,
         "series_tag": req.category.strip() or "STORY",
         "title": req.title.strip() or "MY VIDEO",
-        "logo_query": req.logo_query.strip(),
         "music_volume": 0.16,
         "scenes": scenes_payload,
     }
 
-    def worker(job_id: str) -> Path:
+    def worker(job_id: str) -> dict:
         def cb(step, pct, msg):
             JOBS[job_id].update({"step": step, "progress": pct, "message": msg})
 
+        out_id = f"{slugify(req.title)[:24]}_{job_id[-6:]}"
+        voice = _pick_voice(req.voice, req.language)
+        if req.output_type == "kit":
+            return render_kit_only(script, DATA_DIR, out_id, voice=voice, lang=req.language, elevenlabs_key=req.elevenlabs_key, elevenlabs_voice=req.elevenlabs_voice, progress_cb=cb)
+
         return render_video(
-            job=script,
-            data_dir=DATA_DIR,
-            out_id=f"{slugify(req.title)[:24]}_{job_id[-6:]}",
-            voice=_pick_voice(req.voice, req.language),
-            music_vibe=req.music_vibe,
+            job=script, data_dir=DATA_DIR, out_id=out_id,
+            voice=voice, lang=req.language, music_vibe=req.music_vibe,
             highlight_color=req.highlight_color,
-            elevenlabs_key=req.elevenlabs_key,
-            elevenlabs_voice=req.elevenlabs_voice,
+            pixabay_key=req.pixabay_key, pexels_key=req.pexels_key,
+            elevenlabs_key=req.elevenlabs_key, elevenlabs_voice=req.elevenlabs_voice,
             custom_music=_resolve_upload(req.custom_music_id),
             fallback_clip=_resolve_upload(req.custom_clip_id),
             progress_cb=cb,
@@ -256,11 +284,11 @@ def api_status(job_id: str):
     return JOBS[job_id]
 
 
-@app.get("/api/video/{filename}")
-def api_video(filename: str):
+@app.get("/api/media/{filename}")
+def api_media(filename: str):
     p = DATA_DIR / "output" / Path(filename).name
     if not p.exists():
-        raise HTTPException(status_code=404, detail="Video bulunamadı.")
+        raise HTTPException(status_code=404, detail="Dosya bulunamadı.")
     return FileResponse(p, media_type="video/mp4")
 
 
@@ -268,5 +296,5 @@ def api_video(filename: str):
 def api_download(filename: str):
     p = DATA_DIR / "output" / Path(filename).name
     if not p.exists():
-        raise HTTPException(status_code=404, detail="Video bulunamadı.")
-    return FileResponse(p, media_type="video/mp4", filename=p.name)
+        raise HTTPException(status_code=404, detail="Dosya bulunamadı.")
+    return FileResponse(p, filename=p.name)

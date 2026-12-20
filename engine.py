@@ -18,64 +18,88 @@ import numpy as np
 import requests
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
-# Render Free (512 MB RAM) optimized HD vertical output: 720x1280 @ 30fps
+# Render Free (512 MB RAM) crisp vertical HD: 720x1280 @ 30fps
 W, H = 720, 1280
-SCALE = 2.0 / 3.0
 FPS = 30
 SR = 44100
 
-# Strict low-RAM x264 flags (keeps FFmpeg peak RAM under ~60 MB instead of 400+ MB)
 X264_LOW_RAM = [
     "-threads", "1",
     "-c:v", "libx264",
     "-preset", "ultrafast",
-    "-crf", "22",
+    "-crf", "21",
     "-x264-params", "rc-lookahead=8:ref=1:bframes=0:sync-lookahead=0:threads=1",
     "-pix_fmt", "yuv420p",
 ]
 
 HEADERS = {
-    "User-Agent": "ViralShortsStudio/4.2 (Low-RAM Cloud Edition)"
+    "User-Agent": "ViralShortsStudio/5.0 (Cloud Video Studio)"
 }
-THESPORTSDB_BASE = "https://www.thesportsdb.com/api/v1/json/3"
 
-BG_GLASS = (12, 16, 26, 224)
-BG_GLASS_LIGHT = (24, 31, 48, 218)
-BORDER_SUBTLE = (255, 255, 255, 42)
-ACCENT_GOLD = (255, 212, 0, 255)
-ACCENT_MINT = (0, 245, 160, 255)
+# Clean Editorial Color Palette
+GLASS_DARK = (10, 14, 24, 195)
+GLASS_SUBTLE = (16, 22, 36, 175)
+BORDER_LIGHT = (255, 255, 255, 48)
+ACCENT_GOLD = (255, 208, 0, 255)
+ACCENT_MINT = (16, 235, 160, 255)
 ACCENT_RED = (239, 68, 68, 255)
 WHITE = (255, 255, 255, 255)
-MUTED = (182, 192, 212, 255)
+MUTED = (203, 213, 225, 255)
 
 # ASS uses BGR hex
 HIGHLIGHT_HEX = {
-    "gold": "00D4FF",
-    "mint": "A0F500",
-    "cyan": "FFE500",
-    "red": "4444FF",
+    "gold": "00D0FF",
+    "mint": "A0EB10",
+    "cyan": "F8BD38",
+    "red": "4444EF",
+}
+
+# Clean ISO-2 country map for crisp FlagCDN flags (zero random/broken flag collages)
+COUNTRY_CODES = {
+    "japan": "jp", "japonya": "jp", "flag of japan": "jp", "jp": "jp",
+    "turkey": "tr", "turkiye": "tr", "türkiye": "tr", "tr": "tr",
+    "usa": "us", "united states": "us", "amerika": "us", "us": "us",
+    "uk": "gb", "united kingdom": "gb", "england": "gb", "ingiltere": "gb", "gb": "gb",
+    "germany": "de", "almanya": "de", "de": "de",
+    "france": "fr", "fransa": "fr", "fr": "fr",
+    "italy": "it", "italya": "it", "it": "it",
+    "spain": "es", "ispanya": "es", "es": "es",
+    "brazil": "br", "brezilya": "br", "br": "br",
+    "argentina": "ar", "arjantin": "ar", "ar": "ar",
+    "netherlands": "nl", "hollanda": "nl", "nl": "nl",
+    "portugal": "pt", "portekiz": "pt", "pt": "pt",
+    "china": "cn", "çin": "cn", "cn": "cn",
+    "south korea": "kr", "güney kore": "kr", "korea": "kr", "kr": "kr",
+    "canada": "ca", "kanada": "ca", "ca": "ca",
+    "egypt": "eg", "mısır": "eg", "eg": "eg",
+    "switzerland": "ch", "isviçre": "ch", "ch": "ch",
+    "norway": "no", "norveç": "no", "no": "no",
+    "sweden": "se", "isveç": "se", "se": "se",
+    "greece": "gr", "yunanistan": "gr", "gr": "gr",
+    "russia": "ru", "rusya": "ru", "ru": "ru",
+    "india": "in", "hindistan": "in", "in": "in",
+    "australia": "au", "avustralya": "au", "au": "au",
+    "mexico": "mx", "meksika": "mx", "mx": "mx",
+    "uae": "ae", "dubai": "ae", "ae": "ae",
+    "saudi arabia": "sa", "suudi arabistan": "sa", "sa": "sa",
+    "morocco": "ma", "fas": "ma", "ma": "ma",
 }
 
 
-def _s(v: int | float) -> int:
-    return int(round(v * SCALE))
-
-
-def _box(x0: int, y0: int, x1: int, y1: int) -> tuple[int, int, int, int]:
-    return (_s(x0), _s(y0), _s(x1), _s(y1))
-
-
 # ---------------------------------------------------------
-# Helpers
+# Helpers & Proper Turkish Casing
 # ---------------------------------------------------------
 def slugify(text: str) -> str:
     s = re.sub(r"[^a-zA-Z0-9]+", "_", str(text).strip().lower()).strip("_")
-    return s[:60] or "video"
+    return s[:56] or "video"
 
 
-def _upper(text: str) -> str:
+def smart_upper(text: str, lang: str = "en") -> str:
     t = str(text or "")
-    return t.replace("i", "İ").replace("ı", "I").upper() if any(c in t for c in "çğıöşüÇĞİÖŞÜ") else t.upper()
+    is_tr = (lang == "tr") or any(c in t for c in "çğıöşüÇĞİÖŞÜ")
+    if is_tr:
+        return t.replace("i", "İ").replace("ı", "I").upper()
+    return t.upper()
 
 
 def _run_cmd(cmd: list[str], err_prefix: str = "İşlem hatası", timeout: int = 120):
@@ -94,7 +118,7 @@ def get_media_duration(path: Path) -> float:
 
 
 # ---------------------------------------------------------
-# Low-RAM Audio FX & Music Synthesizer (float32, compact loops)
+# Audio FX & Music Synthesizer (Compact Low-RAM Loops)
 # ---------------------------------------------------------
 def _save_wav(path: Path, samples: np.ndarray, sr: int = SR):
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -121,56 +145,50 @@ def _lowpass(sig: np.ndarray, cutoff_hz: float, sr: int = SR) -> np.ndarray:
 
 
 def _gen_whoosh(path: Path):
-    dur = 0.40
+    dur = 0.36
     t = np.linspace(0, dur, int(SR * dur), endpoint=False, dtype=np.float32)
     noise = np.random.default_rng(42).normal(0, 1, len(t)).astype(np.float32)
     env = np.sin(np.pi * (t / dur)) ** 1.7
-    low = _lowpass(noise, 1800) - _lowpass(noise, 240)
-    sub = np.sin(2 * np.pi * (140 * np.exp(-3.5 * t)) * t) * np.exp(-8 * t) * 0.55
-    sig = (low * env * 1.4) + sub
+    low = _lowpass(noise, 1800) - _lowpass(noise, 260)
+    sub = np.sin(2 * np.pi * (135 * np.exp(-3.5 * t)) * t) * np.exp(-8 * t) * 0.45
+    sig = (low * env * 1.25) + sub
     _save_wav(path, np.stack([sig * np.linspace(1.0, 0.7, len(t), dtype=np.float32), sig * np.linspace(0.7, 1.0, len(t), dtype=np.float32)], axis=1))
 
 
 def _gen_impact(path: Path):
-    dur = 0.80
+    dur = 0.75
     t = np.linspace(0, dur, int(SR * dur), endpoint=False, dtype=np.float32)
     rng = np.random.default_rng(7)
-    freq = 34.0 + 65.0 * np.exp(-9.0 * t)
-    sub = np.sin(2.0 * np.pi * np.cumsum(freq) / SR) * np.exp(-3.2 * t) * 0.95
-    click = _lowpass(rng.normal(0, 1, len(t)).astype(np.float32), 2600) * np.exp(-42.0 * t) * 0.75
-    tail = _lowpass(rng.normal(0, 1, len(t)).astype(np.float32), 550) * np.exp(-4.5 * t) * 0.28
-    sig = np.tanh((sub + click + tail) * 1.35)
+    freq = 36.0 + 60.0 * np.exp(-9.0 * t)
+    sub = np.sin(2.0 * np.pi * np.cumsum(freq) / SR) * np.exp(-3.4 * t) * 0.90
+    click = _lowpass(rng.normal(0, 1, len(t)).astype(np.float32), 2400) * np.exp(-42.0 * t) * 0.65
+    sig = np.tanh((sub + click) * 1.25)
     _save_wav(path, np.stack([sig, sig], axis=1))
 
 
 def _gen_tick(path: Path):
-    dur = 0.14
+    dur = 0.12
     t = np.linspace(0, dur, int(SR * dur), endpoint=False, dtype=np.float32)
-    tone = (
-        np.sin(2 * np.pi * 1320 * t) * 0.65
-        + np.sin(2 * np.pi * 2640 * t) * 0.28
-        + np.sin(2 * np.pi * 660 * t) * 0.20
-    ) * np.exp(-32.0 * t)
+    tone = (np.sin(2 * np.pi * 1320 * t) * 0.6 + np.sin(2 * np.pi * 2640 * t) * 0.25) * np.exp(-34.0 * t)
     _save_wav(path, np.stack([tone, tone], axis=1))
 
 
 def _gen_reveal(path: Path):
-    dur = 1.10
+    dur = 1.05
     t = np.linspace(0, dur, int(SR * dur), endpoint=False, dtype=np.float32)
-    freq = 38.0 + 55.0 * np.exp(-10.0 * t)
-    sub = np.sin(2.0 * np.pi * np.cumsum(freq) / SR) * np.exp(-3.8 * t) * 0.85
+    freq = 38.0 + 52.0 * np.exp(-10.0 * t)
+    sub = np.sin(2.0 * np.pi * np.cumsum(freq) / SR) * np.exp(-3.8 * t) * 0.80
     chord = (
-        np.sin(2 * np.pi * 440.0 * t) * 0.35
-        + np.sin(2 * np.pi * 554.37 * t) * 0.25
-        + np.sin(2 * np.pi * 659.25 * t) * 0.25
-        + np.sin(2 * np.pi * 880.0 * t) * 0.18
+        np.sin(2 * np.pi * 440.0 * t) * 0.34
+        + np.sin(2 * np.pi * 554.37 * t) * 0.24
+        + np.sin(2 * np.pi * 659.25 * t) * 0.24
+        + np.sin(2 * np.pi * 880.0 * t) * 0.16
     ) * np.exp(-2.6 * t) * (1.0 - np.exp(-60.0 * t))
-    sig = np.tanh((sub + chord) * 1.15)
+    sig = np.tanh((sub + chord) * 1.1)
     _save_wav(path, np.stack([sig, sig], axis=1))
 
 
 def _gen_beat(path: Path, bpm: int, chord_roots: list[float], kick_steps: set[int], seed: int = 101):
-    # Seamless 4-bar loop (saves RAM, FFmpeg loops it smoothly)
     beat_len = 60.0 / bpm
     bar_len = beat_len * 4.0
     duration_sec = bar_len * 4.0
@@ -188,30 +206,27 @@ def _gen_beat(path: Path, bpm: int, chord_roots: list[float], kick_steps: set[in
             break
         lt = np.linspace(0, (s1 - s0) / SR, s1 - s0, endpoint=False, dtype=np.float32)
         root = chord_roots[idx % len(chord_roots)]
-        pulse = 0.58 + 0.42 * np.sin(2 * np.pi * (bpm / 30.0) * lt)
+        pulse = 0.60 + 0.40 * np.sin(2 * np.pi * (bpm / 30.0) * lt)
         pad = (
-            np.sin(2 * np.pi * root * lt) * 0.34
-            + np.sin(2 * np.pi * root * 2.0 * lt) * 0.16
-            + np.sin(2 * np.pi * root * 3.0 * lt) * 0.08
-            + np.sin(2 * np.pi * root * 2.378 * lt) * 0.06
+            np.sin(2 * np.pi * root * lt) * 0.32
+            + np.sin(2 * np.pi * root * 2.0 * lt) * 0.14
+            + np.sin(2 * np.pi * root * 3.0 * lt) * 0.07
         ) * pulse
         env = np.minimum(1.0, lt * 10.0) * np.minimum(1.0, ((s1 - s0) / SR - lt) * 10.0)
-        mix_l[s0:s1] += pad * env * 0.46
-        mix_r[s0:s1] += pad * env * 0.46
+        mix_l[s0:s1] += pad * env * 0.44
+        mix_r[s0:s1] += pad * env * 0.44
 
-    kick_t = np.linspace(0, 0.22, int(SR * 0.22), endpoint=False, dtype=np.float32)
-    kick_freq = 42.0 + 115.0 * np.exp(-26.0 * kick_t)
-    kick = np.sin(2 * np.pi * np.cumsum(kick_freq) / SR) * np.exp(-12.0 * kick_t) * 0.68
+    kick_t = np.linspace(0, 0.20, int(SR * 0.20), endpoint=False, dtype=np.float32)
+    kick_freq = 42.0 + 110.0 * np.exp(-26.0 * kick_t)
+    kick = np.sin(2 * np.pi * np.cumsum(kick_freq) / SR) * np.exp(-12.0 * kick_t) * 0.64
 
-    snare_t = np.linspace(0, 0.14, int(SR * 0.14), endpoint=False, dtype=np.float32)
-    snare_noise = _lowpass(rng.normal(0, 1, len(snare_t)).astype(np.float32), 4200) - _lowpass(rng.normal(0, 1, len(snare_t)).astype(np.float32), 600)
-    snare = (snare_noise * np.exp(-24.0 * snare_t) * 0.30) + (
-        np.sin(2 * np.pi * 185 * snare_t) * np.exp(-30.0 * snare_t) * 0.18
-    )
+    snare_t = np.linspace(0, 0.13, int(SR * 0.13), endpoint=False, dtype=np.float32)
+    snare_noise = _lowpass(rng.normal(0, 1, len(snare_t)).astype(np.float32), 4000) - _lowpass(rng.normal(0, 1, len(snare_t)).astype(np.float32), 600)
+    snare = (snare_noise * np.exp(-24.0 * snare_t) * 0.28) + (np.sin(2 * np.pi * 185 * snare_t) * np.exp(-30.0 * snare_t) * 0.16)
 
-    hat_t = np.linspace(0, 0.045, int(SR * 0.045), endpoint=False, dtype=np.float32)
+    hat_t = np.linspace(0, 0.04, int(SR * 0.04), endpoint=False, dtype=np.float32)
     hat_raw = rng.normal(0, 1, len(hat_t)).astype(np.float32)
-    hat = (hat_raw - _lowpass(hat_raw, 6500)) * np.exp(-65.0 * hat_t) * 0.14
+    hat = (hat_raw - _lowpass(hat_raw, 6500)) * np.exp(-65.0 * hat_t) * 0.12
 
     for step in range(int(duration_sec / sixteenth)):
         pos = int(step * sixteenth * SR)
@@ -225,13 +240,13 @@ def _gen_beat(path: Path, bpm: int, chord_roots: list[float], kick_steps: set[in
             mix_l[pos:end] += snare[: end - pos] * 0.95
             mix_r[pos:end] += snare[: end - pos] * 1.05
         if bar_step % 2 == 0 or bar_step in (11, 15):
-            vel = 0.95 if bar_step % 4 == 2 else 0.50
+            vel = 0.90 if bar_step % 4 == 2 else 0.48
             end = min(n_samples, pos + len(hat))
             pan_l = 0.85 if bar_step % 4 == 0 else 1.15
             mix_l[pos:end] += hat[: end - pos] * vel * pan_l
             mix_r[pos:end] += hat[: end - pos] * vel * (2.0 - pan_l)
 
-    _save_wav(path, np.tanh(np.stack([mix_l, mix_r], axis=1) * 0.92))
+    _save_wav(path, np.tanh(np.stack([mix_l, mix_r], axis=1) * 0.90))
     del mix_l, mix_r
     gc.collect()
 
@@ -243,10 +258,10 @@ def ensure_audio_assets(data_dir: Path, music_vibe: str = "energetic", custom_mu
     music_dir.mkdir(parents=True, exist_ok=True)
 
     files = {
-        "whoosh": sfx_dir / "whoosh.wav",
-        "impact": sfx_dir / "impact.wav",
-        "tick": sfx_dir / "tick.wav",
-        "reveal": sfx_dir / "reveal.wav",
+        "whoosh": sfx_dir / "whoosh_v5.wav",
+        "impact": sfx_dir / "impact_v5.wav",
+        "tick": sfx_dir / "tick_v5.wav",
+        "reveal": sfx_dir / "reveal_v5.wav",
     }
     if not files["whoosh"].exists():
         _gen_whoosh(files["whoosh"])
@@ -258,9 +273,9 @@ def ensure_audio_assets(data_dir: Path, music_vibe: str = "energetic", custom_mu
         _gen_reveal(files["reveal"])
 
     vibes = {
-        "energetic": (music_dir / "beat_energetic_v2.wav", 126, [73.42, 73.42, 58.27, 65.41], {0, 6, 8, 14}, 101),
-        "documentary": (music_dir / "beat_documentary_v2.wav", 98, [65.41, 55.00, 58.27, 49.00], {0, 10}, 202),
-        "tech": (music_dir / "beat_tech_v2.wav", 114, [82.41, 73.42, 65.41, 73.42], {0, 4, 8, 12}, 303),
+        "energetic": (music_dir / "beat_energetic_v5.wav", 124, [73.42, 73.42, 58.27, 65.41], {0, 6, 8, 14}, 101),
+        "documentary": (music_dir / "beat_documentary_v5.wav", 96, [65.41, 55.00, 58.27, 49.00], {0, 10}, 202),
+        "tech": (music_dir / "beat_tech_v5.wav", 112, [82.41, 73.42, 65.41, 73.42], {0, 4, 8, 12}, 303),
     }
     m_path, bpm, roots, kicks, seed = vibes.get(music_vibe, vibes["energetic"])
     if not m_path.exists():
@@ -272,71 +287,181 @@ def ensure_audio_assets(data_dir: Path, music_vibe: str = "energetic", custom_mu
 
 
 # ---------------------------------------------------------
-# Real Media Fetcher (Photos + Logos for ANY Topic — Memory Capped)
+# Clean Media Engine: Pixabay HD Videos + Pixabay Photos + Pexels + FlagCDN
 # ---------------------------------------------------------
-def _download_image(url: str, timeout: int = 12) -> Image.Image | None:
-    if not url:
-        return None
+def _download_bytes(url: str, timeout: int = 25, max_bytes: int = 22_000_000) -> bytes | None:
     try:
-        resp = requests.get(url, headers=HEADERS, timeout=timeout)
-        resp.raise_for_status()
-        if len(resp.content) > 8_000_000:
-            return None
-        img = Image.open(io.BytesIO(resp.content)).convert("RGBA")
-        # Downscale huge photos immediately to protect 512 MB RAM
-        if img.width > 1200 or img.height > 1200:
-            img.thumbnail((1200, 1200), Image.Resampling.LANCZOS)
-        return img
+        with requests.get(url, headers=HEADERS, timeout=timeout, stream=True) as resp:
+            resp.raise_for_status()
+            buf = bytearray()
+            for chunk in resp.iter_content(chunk_size=65536):
+                buf.extend(chunk)
+                if len(buf) > max_bytes:
+                    return None
+            return bytes(buf)
     except Exception:
         return None
 
 
-def _clean_cutout_edges(img: Image.Image) -> Image.Image:
-    arr = np.array(img.convert("RGBA"), dtype=np.uint8)
-    r, g, b, a = arr[:, :, 0], arr[:, :, 1], arr[:, :, 2], arr[:, :, 3]
-    arr[(r > 235) & (g > 235) & (b > 235) & (a > 0) & (a < 210), 3] = 0
-    out = Image.fromarray(arr, "RGBA")
-    bbox = out.getbbox()
-    return out.crop(bbox) if bbox else out
+def fetch_flag_or_badge(query: str | None, cache_dir: Path) -> Path | None:
+    """Returns a guaranteed crisp country flag from FlagCDN when query matches a country."""
+    if not query or not str(query).strip():
+        return None
+    key = str(query).strip().lower()
+    code = COUNTRY_CODES.get(key)
+    if not code:
+        for k, v in COUNTRY_CODES.items():
+            if k in key:
+                code = v
+                break
+    if not code:
+        return None
+
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    cached = cache_dir / f"flag_{code}.png"
+    if cached.exists() and cached.stat().st_size > 500:
+        return cached
+
+    raw = _download_bytes(f"https://flagcdn.com/w320/{code}.png", timeout=10, max_bytes=500_000)
+    if raw:
+        try:
+            img = Image.open(io.BytesIO(raw)).convert("RGBA")
+            img.save(cached, "PNG")
+            return cached
+        except Exception:
+            return None
+    return None
 
 
-def _wikipedia_main_image(query: str, lang: str = "en") -> Image.Image | None:
-    if not query:
+def _pixabay_find_video_url(query: str, api_key: str, used_ids: set[str]) -> tuple[str | None, str | None]:
+    if not api_key or not query:
+        return None, None
+    # Try full query first, then simplified 2-word query so we ALWAYS get real HD footage
+    words = [w for w in re.sub(r"[^a-zA-Z0-9\s]", " ", query).split() if len(w) > 2]
+    queries = [query.strip()]
+    if len(words) > 2:
+        queries.append(" ".join(words[:2]))
+    if len(words) > 1:
+        queries.append(words[0])
+
+    for q in queries:
+        try:
+            resp = requests.get(
+                "https://pixabay.com/api/videos/",
+                params={"key": api_key, "q": q[:90], "per_page": 10, "safesearch": "true"},
+                headers=HEADERS,
+                timeout=12,
+            )
+            if resp.status_code != 200:
+                continue
+            hits = resp.json().get("hits") or []
+            if not hits:
+                continue
+            # Prefer unused clips, then prefer clips with decent HD resolution (medium/small keeps RAM tiny)
+            scored = []
+            for h in hits:
+                hid = str(h.get("id", ""))
+                vids = h.get("videos") or {}
+                chosen = None
+                # Check medium (720p) first for crisp HD + fast download, then large, then small
+                for tier in ("medium", "large", "small", "tiny"):
+                    v = vids.get(tier) or {}
+                    u = v.get("url")
+                    sz = v.get("size", 0) or 0
+                    if u and (sz == 0 or sz < 18_000_000):
+                        chosen = (u, v.get("width", 0), v.get("height", 0))
+                        break
+                if not chosen:
+                    continue
+                url, vw, vh = chosen
+                score = 0
+                if hid not in used_ids:
+                    score += 10
+                if vh > vw:  # Native vertical video!
+                    score += 6
+                if 4 <= (h.get("duration") or 0) <= 35:
+                    score += 2
+                scored.append((score, hid, url))
+            if scored:
+                scored.sort(key=lambda x: x[0], reverse=True)
+                _, hid, url = scored[0]
+                used_ids.add(hid)
+                return url, hid
+        except Exception:
+            continue
+    return None, None
+
+
+def _pexels_find_video_url(query: str, api_key: str, used_ids: set[str]) -> tuple[str | None, str | None]:
+    if not api_key or not query:
+        return None, None
+    words = [w for w in re.sub(r"[^a-zA-Z0-9\s]", " ", query).split() if len(w) > 2]
+    queries = [query.strip()]
+    if len(words) > 2:
+        queries.append(" ".join(words[:2]))
+    for q in queries:
+        try:
+            resp = requests.get(
+                "https://api.pexels.com/videos/search",
+                params={"query": q[:80], "orientation": "portrait", "per_page": 8, "size": "medium"},
+                headers={"Authorization": api_key, **HEADERS},
+                timeout=12,
+            )
+            if resp.status_code != 200:
+                continue
+            vids = resp.json().get("videos") or []
+            for v in vids:
+                vid = f"px_{v.get('id', '')}"
+                if vid in used_ids and len(vids) > 1:
+                    continue
+                files = sorted(v.get("video_files") or [], key=lambda f: abs((f.get("width") or 0) - 720))
+                for f in files:
+                    if f.get("file_type") == "video/mp4" and f.get("link"):
+                        used_ids.add(vid)
+                        return f["link"], vid
+        except Exception:
+            continue
+    return None, None
+
+
+def _pixabay_find_photo(query: str, api_key: str, cache_dir: Path, used_ids: set[str]) -> Path | None:
+    if not api_key or not query:
         return None
     try:
-        s_resp = requests.get(
-            f"https://{lang}.wikipedia.org/w/api.php",
-            params={"action": "query", "list": "search", "srsearch": query, "srlimit": 3, "format": "json"},
+        resp = requests.get(
+            "https://pixabay.com/api/",
+            params={"key": api_key, "q": query[:90], "image_type": "photo", "orientation": "vertical", "per_page": 8, "safesearch": "true"},
             headers=HEADERS,
-            timeout=10,
+            timeout=12,
         )
-        s_resp.raise_for_status()
-        for hit in (s_resp.json().get("query", {}).get("search") or []):
-            title = hit.get("title")
-            if not title:
+        if resp.status_code != 200:
+            return None
+        for h in (resp.json().get("hits") or []):
+            hid = f"ph_{h.get('id', '')}"
+            if hid in used_ids:
                 continue
-            encoded = urllib.parse.quote(title.replace(" ", "_"))
-            p_resp = requests.get(f"https://{lang}.wikipedia.org/api/rest_v1/page/summary/{encoded}", headers=HEADERS, timeout=10)
-            if p_resp.status_code != 200:
+            url = h.get("largeImageURL") or h.get("webformatURL")
+            if not url:
                 continue
-            data = p_resp.json()
-            # Prefer thumbnail first to avoid downloading giant 20MB originals
-            url = (data.get("thumbnail") or {}).get("source") or (data.get("originalimage") or {}).get("source")
-            if not url or url.lower().endswith(".svg"):
-                continue
-            # Ask Wikipedia thumbnailer for crisp 900px wide copy
-            url = re.sub(r"/\d+px-", "/900px-", url)
-            img = _download_image(url)
-            if img and img.width >= 220 and img.height >= 160:
-                return img
+            raw = _download_bytes(url, timeout=12, max_bytes=6_000_000)
+            if raw:
+                cache_dir.mkdir(parents=True, exist_ok=True)
+                out = cache_dir / f"{hid}.jpg"
+                img = Image.open(io.BytesIO(raw)).convert("RGB")
+                img.thumbnail((960, 1440), Image.Resampling.LANCZOS)
+                img.save(out, "JPEG", quality=88)
+                used_ids.add(hid)
+                return out
     except Exception:
         return None
     return None
 
 
-def _wikimedia_search_image(query: str, prefer_png: bool = False, min_width: int = 320) -> Image.Image | None:
+def _wikimedia_photo_clean(query: str, cache_dir: Path) -> Path | None:
+    """Strict photo-only fallback (filters out posters, SVG, drawings, coats of arms, maps)."""
     if not query:
         return None
+    bad_words = ("poster", "film", "logo", "coat of arms", "flag", "map", "diagram", "drawing", "svg", "icon", "emblem", "stamp")
     try:
         resp = requests.get(
             "https://commons.wikimedia.org/w/api.php",
@@ -344,193 +469,60 @@ def _wikimedia_search_image(query: str, prefer_png: bool = False, min_width: int
                 "action": "query",
                 "format": "json",
                 "generator": "search",
-                "gsrsearch": f"filetype:bitmap {query}",
+                "gsrsearch": f"filetype:bitmap {query} photo",
                 "gsrnamespace": 6,
-                "gsrlimit": 6,
+                "gsrlimit": 10,
                 "prop": "imageinfo",
                 "iiprop": "url|mime|size",
-                "iiurlwidth": 900,
+                "iiurlwidth": 960,
             },
             headers=HEADERS,
-            timeout=12,
+            timeout=10,
         )
-        resp.raise_for_status()
+        if resp.status_code != 200:
+            return None
         pages = resp.json().get("query", {}).get("pages", {})
-        cands = []
         for p in pages.values():
+            title = (p.get("title") or "").lower()
+            if any(bw in title for bw in bad_words):
+                continue
             info = (p.get("imageinfo") or [{}])[0]
             mime = info.get("mime", "")
+            if "jpeg" not in mime:
+                continue
+            if info.get("width", 0) < 500 or info.get("height", 0) < 350:
+                continue
             url = info.get("thumburl") or info.get("url")
-            if not url or "svg" in mime or "tiff" in mime:
+            if not url:
                 continue
-            if info.get("width", 0) < min_width or info.get("height", 0) < 160:
-                continue
-            score = (4 if (prefer_png and "png" in mime) else 0) + (2 if info.get("width", 0) >= 600 else 0)
-            cands.append((score, url))
-        cands.sort(key=lambda x: x[0], reverse=True)
-        for _, url in cands[:3]:
-            img = _download_image(url)
-            if img:
-                return img
+            raw = _download_bytes(url, timeout=12, max_bytes=5_000_000)
+            if raw:
+                cache_dir.mkdir(parents=True, exist_ok=True)
+                out = cache_dir / f"wm_{slugify(query)}.jpg"
+                img = Image.open(io.BytesIO(raw)).convert("RGB")
+                img.thumbnail((960, 1440), Image.Resampling.LANCZOS)
+                img.save(out, "JPEG", quality=88)
+                return out
     except Exception:
         return None
     return None
 
 
-def _prepare_card_image(img: Image.Image) -> Image.Image:
-    arr = np.array(img.convert("RGBA"))
-    if np.mean(arr[:, :, 3] < 20) > 0.08:
-        return _clean_cutout_edges(img)
-    target_w, target_h = _s(820), _s(740)
-    scale = max(target_w / max(img.width, 1), target_h / max(img.height, 1))
-    nw, nh = int(img.width * scale), int(img.height * scale)
-    resized = img.resize((nw, nh), Image.Resampling.LANCZOS)
-    left = (nw - target_w) // 2
-    top = max(0, int((nh - target_h) * 0.22))
-    cropped = resized.crop((left, top, left + target_w, top + target_h))
-    mask = Image.new("L", (target_w, target_h), 0)
-    ImageDraw.Draw(mask).rounded_rectangle((0, 0, target_w, target_h), radius=_s(42), fill=255)
-    cropped.putalpha(mask)
-    return cropped
-
-
-def fetch_logo(name: str | None, cache_dir: Path) -> Path | None:
-    if not name or not str(name).strip():
-        return None
-    cache_dir.mkdir(parents=True, exist_ok=True)
-    cached = cache_dir / f"{slugify(name)}.png"
-    if cached.exists():
-        return cached
-
-    for q in (f"{name} logo", f"{name} emblem", f"{name} flag"):
-        img = _wikimedia_search_image(q, prefer_png=True, min_width=140)
-        if img:
-            out = _clean_cutout_edges(img)
-            out.thumbnail((320, 320), Image.Resampling.LANCZOS)
-            out.save(cached, "PNG")
-            return cached
-
-    try:
-        resp = requests.get(f"{THESPORTSDB_BASE}/searchteams.php?t={urllib.parse.quote(name)}", headers=HEADERS, timeout=8)
-        if resp.status_code == 200:
-            for team in (resp.json().get("teams") or []):
-                url = team.get("strBadge") or team.get("strTeamBadge") or team.get("strLogo")
-                img = _download_image(url)
-                if img:
-                    out = _clean_cutout_edges(img)
-                    out.thumbnail((320, 320), Image.Resampling.LANCZOS)
-                    out.save(cached, "PNG")
-                    return cached
-    except Exception:
-        pass
-    return None
-
-
-def fetch_subject_photo(
-    name: str | None,
-    cache_dir: Path,
-    search_hint: str | None = None,
-    custom_url: str | None = None,
-    for_background: bool = False,
-) -> Path | None:
-    query = (search_hint or name or "").strip()
-    if not query and not custom_url:
-        return None
-    cache_dir.mkdir(parents=True, exist_ok=True)
-    cached = cache_dir / f"{'bg_' if for_background else 'card_'}{slugify(query or custom_url)}.jpg" if for_background else cache_dir / f"card_{slugify(query or custom_url)}.png"
-    if cached.exists():
-        return cached
-
-    def _save(img: Image.Image) -> Path:
-        if for_background:
-            rgb = img.convert("RGB")
-            rgb.thumbnail((960, 1440), Image.Resampling.LANCZOS)
-            rgb.save(cached, "JPEG", quality=88)
-        else:
-            out = _prepare_card_image(img)
-            out.save(cached, "PNG")
-        return cached
-
-    if custom_url:
-        img = _download_image(custom_url)
-        if img:
-            return _save(img)
-
-    if not for_background and name:
-        try:
-            resp = requests.get(f"{THESPORTSDB_BASE}/searchplayers.php?p={urllib.parse.quote(name)}", headers=HEADERS, timeout=7)
-            if resp.status_code == 200:
-                for p in (resp.json().get("player") or []):
-                    url = p.get("strCutout") or p.get("strRender")
-                    img = _download_image(url)
-                    if img:
-                        out = _clean_cutout_edges(img)
-                        out.thumbnail((640, 640), Image.Resampling.LANCZOS)
-                        out.save(cached, "PNG")
-                        return cached
-        except Exception:
-            pass
-
-    for q_try in (name, query):
-        if q_try:
-            img = _wikipedia_main_image(q_try, lang="en")
-            if img:
-                return _save(img)
-
-    img = _wikimedia_search_image(query, prefer_png=False, min_width=360)
-    if img:
-        return _save(img)
-
-    img = _wikipedia_main_image(query, lang="tr")
-    if img:
-        return _save(img)
-    return None
-
-
-# ---------------------------------------------------------
-# Video Clips + Low-RAM Ken Burns Fallback (720x1280 @ 30fps)
-# ---------------------------------------------------------
-def _time_to_sec(t) -> float:
-    if isinstance(t, (int, float)):
-        return float(t)
-    parts = [float(p) for p in str(t).strip().split(":")]
-    if len(parts) == 3:
-        return parts[0] * 3600 + parts[1] * 60 + parts[2]
-    if len(parts) == 2:
-        return parts[0] * 60 + parts[1]
-    return parts[0]
-
-
-def _sec_to_ts(sec: float) -> str:
-    s = max(0.0, float(sec))
-    m, rem = divmod(s, 60.0)
-    h, m = divmod(m, 60.0)
-    return f"{int(h):02d}:{int(m):02d}:{rem:05.2f}"
-
-
-def _make_ken_burns_clip(photo_path: Path, out_mp4: Path, duration: float, dark_bg_mode: bool, zoom_dir: str = "in") -> Path | None:
+def _make_ken_burns_clip(photo_path: Path, out_mp4: Path, duration: float, zoom_dir: str = "in") -> Path | None:
     frames = max(30, int(round(duration * FPS)))
     z_expr = f"max(1.0,1.14-0.14*on/{frames})" if zoom_dir == "out" else f"min(1.14,1.0+0.14*on/{frames})"
-    # Compact pre-scale (840x1492) keeps zoompan memory tiny (~25 MB)
     vf = [
         "scale=840:1492:force_original_aspect_ratio=increase",
         "crop=840:1492",
         f"zoompan=z='{z_expr}':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d={frames}:s={W}x{H}:fps={FPS}",
+        "eq=contrast=1.08:saturation=1.12:brightness=-0.04",
     ]
-    if dark_bg_mode:
-        vf += ["eq=brightness=-0.30:contrast=1.08:saturation=0.82"]
-    else:
-        vf += ["eq=contrast=1.06:saturation=1.10:brightness=-0.03"]
-
     try:
         _run_cmd([
-            "ffmpeg", "-y",
-            "-i", str(photo_path),
+            "ffmpeg", "-y", "-i", str(photo_path),
             "-f", "lavfi", "-t", f"{duration:.3f}", "-i", "anullsrc=r=44100:cl=stereo",
-            "-vf", ",".join(vf),
-            "-t", f"{duration:.3f}",
-            *X264_LOW_RAM,
-            "-c:a", "aac", "-b:a", "128k", "-ar", "44100", "-ac", "2",
+            "-vf", ",".join(vf), "-t", f"{duration:.3f}",
+            *X264_LOW_RAM, "-c:a", "aac", "-b:a", "128k", "-ar", "44100", "-ac", "2",
             str(out_mp4),
         ], timeout=90)
         return out_mp4
@@ -538,88 +530,106 @@ def _make_ken_burns_clip(photo_path: Path, out_mp4: Path, duration: float, dark_
         return None
 
 
-def fetch_scene_footage(
+def _make_cinematic_gradient_fallback(out_mp4: Path, duration: float, scene_index: int):
+    """Last-resort animated dark editorial backdrop (never flat black)."""
+    palettes = [("#0F172A", "#1E293B"), ("#17153B", "#2E236C"), ("#0C1E26", "#134E4A"), ("#1F1228", "#3B183E")]
+    c1, _ = palettes[scene_index % len(palettes)]
+    _run_cmd([
+        "ffmpeg", "-y",
+        "-f", "lavfi", "-i", f"color=c={c1}:s={W}x{H}:r={FPS}:d={duration:.3f}",
+        "-f", "lavfi", "-i", f"anullsrc=r=44100:cl=stereo:d={duration:.3f}",
+        "-vf", "noise=alls=8:allf=t,vignette=PI/4",
+        *X264_LOW_RAM, "-c:a", "aac", "-b:a", "128k",
+        str(out_mp4),
+    ], timeout=60)
+    return out_mp4
+
+
+def fetch_scene_video(
     clips_dir: Path,
     photos_dir: Path,
     duration: float,
+    query: str,
+    pixabay_key: str = "",
+    pexels_key: str = "",
     local_clip: str | None = None,
-    youtube_url: str | None = None,
-    youtube_search: str | None = None,
-    photo_fallback_query: str | None = None,
-    start_time: float | str = 15,
-    dark_bg_mode: bool = False,
+    used_ids: set[str] | None = None,
     scene_index: int = 0,
-) -> Path | None:
+) -> Path:
     clips_dir.mkdir(parents=True, exist_ok=True)
-    start_sec = _time_to_sec(start_time)
-    dur = max(1.0, float(duration))
+    used = used_ids if used_ids is not None else set()
+    dur = max(1.5, float(duration))
 
-    key = hashlib.md5(f"v2|{local_clip}|{youtube_url}|{youtube_search}|{photo_fallback_query}|{start_sec:.1f}|{dur:.2f}|{dark_bg_mode}".encode()).hexdigest()[:12]
-    final_clip = clips_dir / f"seg_{key}.mp4"
-    if final_clip.exists() and final_clip.stat().st_size > 10_000:
-        return final_clip
+    raw_video: Path | None = Path(local_clip) if (local_clip and Path(local_clip).exists()) else None
+    media_tag = "local" if raw_video else "none"
 
-    raw_source: Path | None = Path(local_clip) if (local_clip and Path(local_clip).exists()) else None
+    # 1. Pixabay HD Video API (Free, Instant, Reliable)
+    if raw_video is None and pixabay_key:
+        v_url, vid = _pixabay_find_video_url(query, pixabay_key, used)
+        if v_url:
+            raw_path = clips_dir / f"pxb_{vid}.mp4"
+            if not (raw_path.exists() and raw_path.stat().st_size > 20_000):
+                data = _download_bytes(v_url, timeout=25, max_bytes=20_000_000)
+                if data:
+                    raw_path.write_bytes(data)
+            if raw_path.exists() and raw_path.stat().st_size > 20_000:
+                raw_video = raw_path
+                media_tag = f"pxb_{vid}"
 
-    if raw_source is None and (youtube_url or youtube_search):
-        yt_dlp = shutil.which("yt-dlp")
-        if yt_dlp:
-            targets = [t for t in (youtube_url, f"ytsearch1:{youtube_search}" if youtube_search else None) if t]
-            raw_hash = hashlib.md5(f"{youtube_url}|{youtube_search}|{start_sec:.1f}|{dur:.1f}".encode()).hexdigest()[:10]
-            raw_path = clips_dir / f"raw_{raw_hash}.mp4"
-            if raw_path.exists() and raw_path.stat().st_size > 10_000:
-                raw_source = raw_path
-            else:
-                section = f"*{_sec_to_ts(start_sec)}-{_sec_to_ts(start_sec + dur + 2.0)}"
-                for target in targets:
-                    try:
-                        _run_cmd([
-                            yt_dlp, "--no-playlist", "--match-filter", "duration < 600",
-                            "-f", "bestvideo[height<=720][ext=mp4]+bestaudio[ext=m4a]/best[height<=720][ext=mp4]/best[height<=720]",
-                            "--merge-output-format", "mp4",
-                            "--download-sections", section,
-                            "--force-keyframes-at-cuts",
-                            "--extractor-args", "youtube:player_client=android_vr,android,web",
-                            "-o", str(raw_path), target,
-                        ], timeout=30)
-                        if raw_path.exists() and raw_path.stat().st_size > 10_000:
-                            raw_source = raw_path
-                            break
-                    except Exception:
-                        pass
+    # 2. Pexels Vertical HD Video API (If user already has a Pexels key)
+    if raw_video is None and pexels_key:
+        v_url, vid = _pexels_find_video_url(query, pexels_key, used)
+        if v_url:
+            raw_path = clips_dir / f"{vid}.mp4"
+            if not (raw_path.exists() and raw_path.stat().st_size > 20_000):
+                data = _download_bytes(v_url, timeout=25, max_bytes=20_000_000)
+                if data:
+                    raw_path.write_bytes(data)
+            if raw_path.exists() and raw_path.stat().st_size > 20_000:
+                raw_video = raw_path
+                media_tag = vid
 
-    if raw_source is not None:
+    # Process real video into crisp 720x1280 30fps full-bleed clip
+    if raw_video is not None:
+        seg_hash = hashlib.md5(f"v5|{media_tag}|{dur:.2f}".encode()).hexdigest()[:12]
+        out_seg = clips_dir / f"seg_{seg_hash}.mp4"
+        if out_seg.exists() and out_seg.stat().st_size > 15_000:
+            return out_seg
         vf = [
             f"scale=-2:{H}:force_original_aspect_ratio=increase",
             f"crop={W}:{H}:(iw-{W})/2:(ih-{H})/2",
             f"fps={FPS}",
+            "eq=contrast=1.08:saturation=1.14:brightness=-0.04",
         ]
-        if dark_bg_mode:
-            vf += ["eq=brightness=-0.30:contrast=1.08:saturation=0.82"]
-        else:
-            vf += ["eq=contrast=1.06:saturation=1.12:brightness=-0.03"]
-
-        seek = ["-ss", f"{start_sec:.2f}"] if local_clip else []
         try:
             _run_cmd([
-                "ffmpeg", "-y", *seek, "-stream_loop", "-1", "-i", str(raw_source),
+                "ffmpeg", "-y", "-stream_loop", "-1", "-i", str(raw_video),
+                "-f", "lavfi", "-t", f"{dur:.3f}", "-i", "anullsrc=r=44100:cl=stereo",
+                "-map", "0:v:0", "-map", "1:a:0",
                 "-t", f"{dur:.3f}", "-vf", ",".join(vf),
-                *X264_LOW_RAM,
-                "-c:a", "aac", "-b:a", "128k", "-ar", "44100", "-ac", "2",
-                str(final_clip),
+                *X264_LOW_RAM, "-c:a", "aac", "-b:a", "128k", "-ar", "44100", "-ac", "2",
+                str(out_seg),
             ], timeout=90)
-            return final_clip
+            return out_seg
         except Exception:
             pass
 
-    q_photo = photo_fallback_query or youtube_search
-    if q_photo:
-        photo = fetch_subject_photo(q_photo, photos_dir, search_hint=q_photo, for_background=True)
-        if photo and photo.exists():
-            kb = _make_ken_burns_clip(photo, final_clip, dur, dark_bg_mode, "in" if scene_index % 2 == 0 else "out")
-            if kb:
-                return kb
-    return None
+    # 3. Pixabay High-Res Vertical Photo + Smooth Ken Burns
+    photo = _pixabay_find_photo(query, pixabay_key, photos_dir, used) if pixabay_key else None
+    # 4. Strict Real Photo Wikimedia Fallback (no movie posters, no drawings, no flags)
+    if photo is None:
+        photo = _wikimedia_photo_clean(query, photos_dir)
+
+    if photo and photo.exists():
+        seg_hash = hashlib.md5(f"kb5|{photo.name}|{dur:.2f}|{scene_index}".encode()).hexdigest()[:12]
+        out_kb = clips_dir / f"kb_{seg_hash}.mp4"
+        kb = _make_ken_burns_clip(photo, out_kb, dur, "in" if scene_index % 2 == 0 else "out")
+        if kb:
+            return kb
+
+    # 5. Subtle textured editorial gradient fallback
+    fb = clips_dir / f"grad_{scene_index}_{int(dur * 10)}.mp4"
+    return _make_cinematic_gradient_fallback(fb, dur, scene_index)
 
 
 # ---------------------------------------------------------
@@ -693,10 +703,9 @@ def synthesize_line(text: str, out_mp3: Path, voice: str, elevenlabs_key: str = 
 
 
 # ---------------------------------------------------------
-# Broadcast Overlays (Scaled Cleanly to 720x1280 for Low RAM)
+# Minimalist Modern Broadcast Overlays (Video-First, ZERO PowerPoint Clutter)
 # ---------------------------------------------------------
 def _load_font(size: int, bold: bool = True) -> ImageFont.FreeTypeFont:
-    scaled = max(12, _s(size))
     paths = (
         ["/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf", "/System/Library/Fonts/Supplemental/Arial Bold.ttf"]
         if bold
@@ -705,49 +714,28 @@ def _load_font(size: int, bold: bool = True) -> ImageFont.FreeTypeFont:
     for p in paths:
         if Path(p).exists():
             try:
-                return ImageFont.truetype(p, size=scaled)
+                return ImageFont.truetype(p, size=size)
             except Exception:
                 continue
     return ImageFont.load_default()
 
 
-def _fit_font(draw: ImageDraw.ImageDraw, text: str, max_w_1080: int, start_sz: int, min_sz: int = 22, bold: bool = True):
-    max_w = _s(max_w_1080)
+def _fit_font(draw: ImageDraw.ImageDraw, text: str, max_w: int, start_sz: int, min_sz: int = 16, bold: bool = True):
     sz = start_sz
     while sz >= min_sz:
         f = _load_font(sz, bold=bold)
         bb = draw.textbbox((0, 0), text, font=f)
         if (bb[2] - bb[0]) <= max_w:
             return f
-        sz -= 3
+        sz -= 2
     return _load_font(min_sz, bold=bold)
 
 
-def _paste_contain(canvas: Image.Image, img_path: Path | None, box_1080: tuple[int, int, int, int], shadow: bool = True):
-    if not img_path or not Path(img_path).exists():
-        return
-    with Image.open(img_path) as raw:
-        img = raw.convert("RGBA")
-    x0, y0, x1, y1 = _box(*box_1080)
-    bw, bh = x1 - x0, y1 - y0
-    scale = min(bw / max(img.width, 1), bh / max(img.height, 1))
-    nw, nh = max(1, int(img.width * scale)), max(1, int(img.height * scale))
-    resized = img.resize((nw, nh), Image.Resampling.LANCZOS)
-    px, py = x0 + (bw - nw) // 2, y0 + (bh - nh) // 2
-    if shadow:
-        pad = _s(18)
-        sh = Image.new("RGBA", (nw + pad * 2, nh + pad * 2), (0, 0, 0, 0))
-        sh.paste(Image.new("RGBA", (nw, nh), (0, 0, 0, 165)), (pad, pad + _s(4)), mask=resized.split()[3])
-        canvas.alpha_composite(sh.filter(ImageFilter.GaussianBlur(_s(10))), (px - pad, py - pad + _s(2)))
-    canvas.alpha_composite(resized, (px, py))
-
-
-def _draw_gradients(canvas: Image.Image, top_h_1080: int = 420, top_a: int = 185, bot_h_1080: int = 620, bot_a: int = 220):
-    top_h, bot_h = _s(top_h_1080), _s(bot_h_1080)
+def _draw_cinematic_vignette(canvas: Image.Image, top_h: int = 300, top_a: int = 175, bot_h: int = 440, bot_a: int = 210):
     tg = Image.new("RGBA", (W, top_h), (0, 0, 0, 0))
     td = ImageDraw.Draw(tg)
     for y in range(top_h):
-        td.line([(0, y), (W, y)], fill=(6, 9, 16, int(top_a * ((1.0 - y / top_h) ** 1.6))))
+        td.line([(0, y), (W, y)], fill=(6, 9, 16, int(top_a * ((1.0 - y / top_h) ** 1.7))))
     canvas.alpha_composite(tg, (0, 0))
 
     bg = Image.new("RGBA", (W, bot_h), (0, 0, 0, 0))
@@ -757,215 +745,241 @@ def _draw_gradients(canvas: Image.Image, top_h_1080: int = 420, top_a: int = 185
     canvas.alpha_composite(bg, (0, H - bot_h))
 
 
-def render_story_overlay(out_png: Path, category: str, title: str, badge: str = "", headline: str = "", logo: Path | None = None, accent=ACCENT_GOLD):
+def _paste_badge_icon(canvas: Image.Image, icon_path: Path | None, box: tuple[int, int, int, int]):
+    if not icon_path or not Path(icon_path).exists():
+        return
+    with Image.open(icon_path) as raw:
+        img = raw.convert("RGBA")
+    x0, y0, x1, y1 = box
+    bw, bh = x1 - x0, y1 - y0
+    scale = min(bw / max(img.width, 1), bh / max(img.height, 1))
+    nw, nh = max(1, int(img.width * scale)), max(1, int(img.height * scale))
+    resized = img.resize((nw, nh), Image.Resampling.LANCZOS)
+    # Round corners slightly for flags
+    mask = Image.new("L", (nw, nh), 0)
+    ImageDraw.Draw(mask).rounded_rectangle((0, 0, nw, nh), radius=8, fill=255)
+    resized.putalpha(mask)
+    canvas.alpha_composite(resized, (x0 + (bw - nw) // 2, y0 + (bh - nh) // 2))
+
+
+def render_minimal_story_overlay(out_png: Path, tag: str, headline: str, badge: str = "", lang: str = "en", accent=ACCENT_GOLD):
+    """Clean editorial top bar — leaves 80%+ of the HD moving video completely unobstructed."""
     canvas = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    _draw_gradients(canvas, 410, 185, 580, 215)
+    _draw_cinematic_vignette(canvas)
     draw = ImageDraw.Draw(canvas)
 
-    x0, y0, x1, y1 = 80, 108, 1000, 230
-    draw.rounded_rectangle(_box(x0, y0, x1, y1), radius=_s(24), fill=BG_GLASS, outline=BORDER_SUBTLE, width=2)
-    tx = x0 + 30
-    if logo and Path(logo).exists():
-        _paste_contain(canvas, logo, (x0 + 22, y0 + 18, x0 + 106, y1 - 18), shadow=False)
-        tx = x0 + 124
+    # Compact floating category + badge row at top
+    tag_txt = smart_upper(tag or "SHORT STORY", lang)
+    f_tag = _load_font(18)
+    tb = draw.textbbox((0, 0), tag_txt, font=f_tag)
+    tw = tb[2] - tb[0]
+    draw.rounded_rectangle((40, 74, 40 + tw + 30, 108), radius=10, fill=accent)
+    draw.text((55, 81), tag_txt, font=f_tag, fill=(10, 14, 22, 255))
 
-    rb = x1 - 24
     if badge:
-        bt = _upper(badge)
-        fb = _fit_font(draw, bt, 220, 30, 20)
-        bb = draw.textbbox((0, 0), bt, font=fb)
-        bw_1080 = int((bb[2] - bb[0]) / SCALE) + 40
-        bx0 = x1 - bw_1080 - 18
-        draw.rounded_rectangle(_box(bx0, y0 + 22, x1 - 18, y1 - 22), radius=_s(14), fill=ACCENT_RED)
-        draw.text((_s(bx0 + 20), _s(y0 + 42)), bt, font=fb, fill=WHITE)
-        rb = bx0 - 20
-
-    draw.text((_s(tx), _s(y0 + 20)), _upper(category or "STORY"), font=_load_font(22), fill=accent)
-    ft = _fit_font(draw, _upper(title), max(220, rb - tx), 40, 24)
-    draw.text((_s(tx), _s(y0 + 54)), _upper(title), font=ft, fill=WHITE)
+        b_txt = smart_upper(badge, lang)
+        f_b = _load_font(18)
+        bb = draw.textbbox((0, 0), b_txt, font=f_b)
+        bw = bb[2] - bb[0]
+        bx0 = W - 40 - bw - 30
+        draw.rounded_rectangle((bx0, 74, W - 40, 108), radius=10, fill=GLASS_DARK, outline=BORDER_LIGHT, width=1)
+        draw.text((bx0 + 15, 81), b_txt, font=f_b, fill=WHITE)
 
     if headline:
-        hl = _upper(headline)
-        fhl = _fit_font(draw, hl, 860, 38, 24)
-        hb = draw.textbbox((0, 0), hl, font=fhl)
+        hl = smart_upper(headline, lang)
+        f_hl = _fit_font(draw, hl, W - 96, 30, 18)
+        hb = draw.textbbox((0, 0), hl, font=f_hl)
         hw = hb[2] - hb[0]
-        draw.rounded_rectangle(((W - hw) // 2 - _s(28), _s(254), (W + hw) // 2 + _s(28), _s(320)), radius=_s(14), fill=(10, 14, 22, 215), outline=accent, width=2)
-        draw.text(((W - hw) // 2, _s(266)), hl, font=fhl, fill=accent)
+        # Crisp editorial title with subtle drop shadow (no heavy box)
+        draw.text((42, 128), hl, font=f_hl, fill=(0, 0, 0, 190))
+        draw.text((40, 126), hl, font=f_hl, fill=WHITE)
+        draw.rounded_rectangle((40, 126 + (hb[3] - hb[1]) + 10, 40 + min(hw, 140), 126 + (hb[3] - hb[1]) + 14), radius=2, fill=accent)
 
     out_png.parent.mkdir(parents=True, exist_ok=True)
     canvas.save(out_png, "PNG")
 
 
-def render_ranking_overlay(out_png: Path, series_tag: str, subject: str, subtitle: str, rank: str = "", stat_l: str = "", stat_v: str = "", sub_stats=None, img: Path | None = None, logo: Path | None = None, accent=ACCENT_MINT):
+def render_minimal_quiz_overlay(out_png: Path, series_tag: str, clue_index: int, total_clues: int, clue_label: str, clue_value: str, lang: str = "en", countdown: str = "", flag_path: Path | None = None):
+    """Shows ONLY the active clue in a sleek glass pill + progress dots so the HD video shines."""
     canvas = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    _draw_gradients(canvas, 400, 185, 780, 240)
+    _draw_cinematic_vignette(canvas)
     draw = ImageDraw.Draw(canvas)
 
-    tag = _upper(series_tag or "TOP 5")
-    ft = _load_font(28)
-    tb = draw.textbbox((0, 0), tag, font=ft)
-    draw.rounded_rectangle((_s(76), _s(108), _s(132) + (tb[2] - tb[0]), _s(162)), radius=_s(14), fill=BG_GLASS, outline=accent, width=2)
-    draw.text((_s(104), _s(119)), tag, font=ft, fill=accent)
-
-    if rank:
-        rk = _upper(rank)
-        fr = _load_font(54)
-        rb = draw.textbbox((0, 0), rk, font=fr)
-        rw = rb[2] - rb[0]
-        draw.rounded_rectangle((W - _s(76) - rw - _s(54), _s(96), W - _s(76), _s(184)), radius=_s(20), fill=accent)
-        draw.text((W - _s(76) - rw - _s(27), _s(108)), rk, font=fr, fill=(10, 14, 22, 255))
-
-    glow = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    ImageDraw.Draw(glow).ellipse(_box(190, 250, 890, 950), fill=(accent[0], accent[1], accent[2], 52))
-    canvas.alpha_composite(glow.filter(ImageFilter.GaussianBlur(_s(50))), (0, 0))
-
-    _paste_contain(canvas, img, (110, 225, 970, 995), shadow=True)
-    if logo and Path(logo).exists():
-        draw.rounded_rectangle(_box(800, 235, 985, 420), radius=_s(28), fill=BG_GLASS, outline=BORDER_SUBTLE, width=2)
-        _paste_contain(canvas, logo, (824, 259, 961, 396), shadow=True)
-
-    py0 = 1010
-    draw.rounded_rectangle(_box(72, py0, 1008, 1370), radius=_s(30), fill=BG_GLASS, outline=accent, width=2)
-    draw.text((_s(112), _s(py0 + 30)), _upper(subtitle), font=_load_font(26), fill=accent)
-    draw.text((_s(112), _s(py0 + 68)), _upper(subject), font=_fit_font(draw, _upper(subject), 856, 64, 34), fill=WHITE)
-
-    ry0 = py0 + 168
-    if stat_l and stat_v:
-        draw.rounded_rectangle(_box(112, ry0, 470, ry0 + 150), radius=_s(20), fill=accent)
-        draw.text((_s(138), _s(ry0 + 20)), _upper(stat_l), font=_load_font(23), fill=(14, 18, 28, 220))
-        draw.text((_s(138), _s(ry0 + 58)), _upper(stat_v), font=_fit_font(draw, _upper(stat_v), 310, 54, 30), fill=(10, 14, 22, 255))
-
-    if sub_stats:
-        bx = 494 if (stat_l and stat_v) else 112
-        cols = min(len(sub_stats), 2)
-        cw = (968 - bx - (cols - 1) * 20) // cols
-        for i, (k, v) in enumerate(sub_stats[:2]):
-            cx0 = bx + i * (cw + 20)
-            draw.rounded_rectangle(_box(cx0, ry0, cx0 + cw, ry0 + 150), radius=_s(20), fill=BG_GLASS_LIGHT, outline=BORDER_SUBTLE, width=2)
-            draw.text((_s(cx0 + 22), _s(ry0 + 24)), _upper(k), font=_load_font(21), fill=MUTED)
-            draw.text((_s(cx0 + 22), _s(ry0 + 66)), _upper(v), font=_fit_font(draw, _upper(v), cw - 36, 38, 22), fill=WHITE)
-
-    out_png.parent.mkdir(parents=True, exist_ok=True)
-    canvas.save(out_png, "PNG")
-
-
-def render_quiz_overlay(out_png: Path, series_tag: str, title: str, clues: list[dict], revealed: int, logo: Path | None = None, show_logo: bool = False, countdown: str = ""):
-    canvas = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    _draw_gradients(canvas, 440, 200, 640, 225)
-    draw = ImageDraw.Draw(canvas)
-
-    tag = _upper(series_tag or "QUIZ")
-    ft = _load_font(28)
-    tb = draw.textbbox((0, 0), tag, font=ft)
+    # Centered top tag pill
+    tag = smart_upper(series_tag or "QUIZ", lang)
+    f_tag = _load_font(19)
+    tb = draw.textbbox((0, 0), tag, font=f_tag)
     tw = tb[2] - tb[0]
-    draw.rounded_rectangle(((W - tw) // 2 - _s(28), _s(108), (W + tw) // 2 + _s(28), _s(158)), radius=_s(14), fill=ACCENT_GOLD)
-    draw.text(((W - tw) // 2, _s(117)), tag, font=ft, fill=(12, 15, 22, 255))
+    draw.rounded_rectangle(((W - tw) // 2 - 20, 72, (W + tw) // 2 + 20, 108), radius=12, fill=ACCENT_GOLD)
+    draw.text(((W - tw) // 2, 80), tag, font=f_tag, fill=(10, 14, 22, 255))
 
-    tt = _upper(title)
-    ftt = _fit_font(draw, tt, 920, 62, 36)
-    ttb = draw.textbbox((0, 0), tt, font=ftt)
-    draw.text(((W - (ttb[2] - ttb[0])) // 2, _s(184)), tt, font=ftt, fill=WHITE)
+    # Step indicator dots (● ● ○ ○)
+    dot_r, gap = 6, 22
+    total_w = total_clues * (dot_r * 2) + (total_clues - 1) * (gap - dot_r * 2)
+    dx = (W - total_w) // 2
+    for i in range(total_clues):
+        fill = ACCENT_GOLD if i < clue_index else (255, 255, 255, 70)
+        cx = dx + i * gap
+        draw.ellipse((cx, 124, cx + dot_r * 2, 124 + dot_r * 2), fill=fill)
 
-    sy = 320
-    if show_logo and logo and Path(logo).exists():
-        draw.rounded_rectangle(_box(430, 290, 650, 500), radius=_s(28), fill=BG_GLASS, outline=ACCENT_MINT, width=2)
-        _paste_contain(canvas, logo, (458, 316, 622, 474), shadow=True)
-        sy = 535
+    # Single sleek floating active-clue glass pill
+    px0, py0, px1, py1 = 36, 160, W - 36, 266
+    draw.rounded_rectangle((px0, py0, px1, py1), radius=20, fill=GLASS_DARK, outline=ACCENT_GOLD, width=2)
+    draw.rounded_rectangle((px0 + 16, py0 + 22, px0 + 72, py1 - 22), radius=12, fill=ACCENT_GOLD)
+    f_num = _load_font(26)
+    nb = draw.textbbox((0, 0), f"0{clue_index}", font=f_num)
+    draw.text((px0 + 44 - (nb[2] - nb[0]) // 2, py0 + 36), f"0{clue_index}", font=f_num, fill=(10, 14, 22, 255))
 
-    for idx, clue in enumerate(clues[:4]):
-        cy0 = sy + idx * 156
-        cy1 = cy0 + 132
-        if idx < revealed:
-            latest = idx == revealed - 1
-            draw.rounded_rectangle(_box(84, cy0, 996, cy1), radius=_s(22), fill=BG_GLASS, outline=ACCENT_GOLD if latest else BORDER_SUBTLE, width=2)
-            draw.rounded_rectangle(_box(110, cy0 + 28, 186, cy1 - 28), radius=_s(14), fill=ACCENT_GOLD if latest else (42, 52, 74, 255))
-            fn = _load_font(38)
-            nb = draw.textbbox((0, 0), f"0{idx + 1}", font=fn)
-            draw.text((_s(148) - (nb[2] - nb[0]) // 2, _s(cy0 + 44)), f"0{idx + 1}", font=fn, fill=(12, 15, 22, 255) if latest else WHITE)
-            draw.text((_s(216), _s(cy0 + 22)), _upper(clue.get("label", "")), font=_load_font(23), fill=MUTED)
-            val = str(clue.get("value", ""))
-            draw.text((_s(216), _s(cy0 + 58)), val, font=_fit_font(draw, val, 740, 42, 26), fill=WHITE)
-        else:
-            draw.rounded_rectangle(_box(84, cy0, 996, cy1), radius=_s(22), fill=(14, 18, 28, 145), outline=(255, 255, 255, 18), width=2)
-            draw.text((_s(216), _s(cy0 + 46)), f"0{idx + 1}  •  • • •", font=_load_font(32), fill=(110, 122, 148, 190))
+    text_max_w = (px1 - 24) - (px0 + 90)
+    if flag_path and Path(flag_path).exists():
+        _paste_badge_icon(canvas, flag_path, (px1 - 92, py0 + 24, px1 - 18, py1 - 24))
+        text_max_w -= 84
+
+    lbl = smart_upper(clue_label, lang)
+    draw.text((px0 + 90, py0 + 18), lbl, font=_load_font(16), fill=ACCENT_GOLD)
+    f_val = _fit_font(draw, str(clue_value), text_max_w, 28, 17)
+    draw.text((px0 + 90, py0 + 48), str(clue_value), font=f_val, fill=WHITE)
 
     if countdown:
-        draw.rounded_rectangle(_box(390, 1180, 690, 1300), radius=_s(28), fill=ACCENT_RED, outline=WHITE, width=2)
-        fc = _load_font(60)
-        cb = draw.textbbox((0, 0), countdown, font=fc)
-        draw.text((_s(540) - (cb[2] - cb[0]) // 2, _s(1206)), countdown, font=fc, fill=WHITE)
+        f_cd = _load_font(36)
+        cb = draw.textbbox((0, 0), countdown, font=f_cd)
+        cw = cb[2] - cb[0]
+        draw.rounded_rectangle(((W - cw) // 2 - 28, 290, (W + cw) // 2 + 28, 354), radius=18, fill=ACCENT_RED, outline=WHITE, width=2)
+        draw.text(((W - cw) // 2, 303), countdown, font=f_cd, fill=WHITE)
 
     out_png.parent.mkdir(parents=True, exist_ok=True)
     canvas.save(out_png, "PNG")
 
 
-def render_versus_overlay(out_png: Path, series_tag: str, round_t: str, l_name: str, r_name: str, l_val: str, r_val: str, metric: str, winner: str = "none", score: str = "", l_img: Path | None = None, r_img: Path | None = None, l_logo: Path | None = None, r_logo: Path | None = None):
+def render_minimal_card_overlay(out_png: Path, series_tag: str, rank_badge: str, subject: str, subtitle: str, stat_label: str = "", stat_value: str = "", flag_path: Path | None = None, lang: str = "en", accent=ACCENT_MINT):
+    """Clean Top-5 / Quiz-Answer editorial overlay — full moving HD video with sleek top & mid-lower pills."""
     canvas = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    _draw_gradients(canvas, 420, 200, 740, 240)
+    _draw_cinematic_vignette(canvas, 280, 170, 520, 225)
     draw = ImageDraw.Draw(canvas)
 
-    tag = _upper(series_tag or "VS")
-    ft = _load_font(26)
-    tb = draw.textbbox((0, 0), tag, font=ft)
+    tag = smart_upper(series_tag or "TOP 5", lang)
+    f_tag = _load_font(18)
+    tb = draw.textbbox((0, 0), tag, font=f_tag)
+    draw.rounded_rectangle((36, 72, 36 + (tb[2] - tb[0]) + 30, 108), radius=11, fill=GLASS_DARK, outline=accent, width=2)
+    draw.text((51, 80), tag, font=f_tag, fill=accent)
+
+    if rank_badge:
+        rk = smart_upper(rank_badge, lang)
+        f_rk = _load_font(30)
+        rb = draw.textbbox((0, 0), rk, font=f_rk)
+        rw = rb[2] - rb[0]
+        draw.rounded_rectangle((W - 36 - rw - 34, 66, W - 36, 118), radius=14, fill=accent)
+        draw.text((W - 36 - rw - 17, 75), rk, font=f_rk, fill=(10, 14, 22, 255))
+
+    # Sleek lower-middle info bar (sits cleanly above subtitles at y=740..885)
+    py0, py1 = 755, 895
+    draw.rounded_rectangle((36, py0, W - 36, py1), radius=22, fill=GLASS_DARK, outline=accent, width=2)
+
+    tx = 58
+    if flag_path and Path(flag_path).exists():
+        _paste_badge_icon(canvas, flag_path, (54, py0 + 28, 146, py1 - 28))
+        tx = 164
+
+    right_lim = W - 56
+    if stat_label and stat_value:
+        sv = smart_upper(stat_value, lang)
+        sl = smart_upper(stat_label, lang)
+        f_sv = _fit_font(draw, sv, 170, 28, 17)
+        svb = draw.textbbox((0, 0), sv, font=f_sv)
+        box_w = max(130, (svb[2] - svb[0]) + 34)
+        bx0 = W - 50 - box_w
+        draw.rounded_rectangle((bx0, py0 + 20, W - 50, py1 - 20), radius=15, fill=accent)
+        draw.text((bx0 + 16, py0 + 30), sl, font=_load_font(13), fill=(12, 16, 24, 220))
+        draw.text((bx0 + 16, py0 + 54), sv, font=f_sv, fill=(10, 14, 22, 255))
+        right_lim = bx0 - 16
+
+    draw.text((tx, py0 + 26), smart_upper(subtitle, lang), font=_load_font(16), fill=accent)
+    subj_txt = smart_upper(subject, lang)
+    f_subj = _fit_font(draw, subj_txt, max(180, right_lim - tx), 38, 22)
+    draw.text((tx, py0 + 56), subj_txt, font=f_subj, fill=WHITE)
+
+    out_png.parent.mkdir(parents=True, exist_ok=True)
+    canvas.save(out_png, "PNG")
+
+
+def render_minimal_versus_overlay(out_png: Path, series_tag: str, round_title: str, l_name: str, r_name: str, l_val: str, r_val: str, metric: str, winner: str = "none", score: str = "", lang: str = "en"):
+    """Sleek minimal scoreboard overlay for VS battles over full-screen HD moving footage."""
+    canvas = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    _draw_cinematic_vignette(canvas, 320, 185, 500, 225)
+    draw = ImageDraw.Draw(canvas)
+
+    tag = smart_upper(series_tag or "VS", lang)
+    f_tag = _load_font(18)
+    tb = draw.textbbox((0, 0), tag, font=f_tag)
     tw = tb[2] - tb[0]
-    draw.rounded_rectangle(((W - tw) // 2 - _s(26), _s(98), (W + tw) // 2 + _s(26), _s(146)), radius=_s(14), fill=ACCENT_GOLD)
-    draw.text(((W - tw) // 2, _s(107)), tag, font=ft, fill=(10, 14, 22, 255))
+    draw.rounded_rectangle(((W - tw) // 2 - 20, 68, (W + tw) // 2 + 20, 102), radius=11, fill=ACCENT_GOLD)
+    draw.text(((W - tw) // 2, 76), tag, font=f_tag, fill=(10, 14, 22, 255))
 
-    rt = _upper(round_t)
-    frt = _fit_font(draw, rt, 920, 52, 30)
-    rb = draw.textbbox((0, 0), rt, font=frt)
-    draw.text(((W - (rb[2] - rb[0])) // 2, _s(168)), rt, font=frt, fill=WHITE)
+    rt = smart_upper(round_title, lang)
+    f_rt = _fit_font(draw, rt, W - 72, 28, 18)
+    rb = draw.textbbox((0, 0), rt, font=f_rt)
+    draw.text(((W - (rb[2] - rb[0])) // 2, 118), rt, font=f_rt, fill=WHITE)
 
-    draw.rounded_rectangle(_box(56, 280, 514, 900), radius=_s(28), fill=BG_GLASS, outline=ACCENT_MINT if winner == "left" else BORDER_SUBTLE, width=3 if winner == "left" else 2)
-    draw.rounded_rectangle(_box(566, 280, 1024, 900), radius=_s(28), fill=BG_GLASS, outline=ACCENT_MINT if winner == "right" else BORDER_SUBTLE, width=3 if winner == "right" else 2)
+    # Compact floating VS stat panel (leaves center footage clear!)
+    py0, py1 = 710, 895
+    draw.rounded_rectangle((32, py0, W - 32, py1), radius=22, fill=GLASS_DARK, outline=BORDER_LIGHT, width=2)
 
-    _paste_contain(canvas, l_img, (76, 304, 494, 760), shadow=True)
-    _paste_contain(canvas, r_img, (586, 304, 1004, 760), shadow=True)
-    if l_logo and Path(l_logo).exists():
-        draw.rounded_rectangle(_box(74, 298, 168, 392), radius=_s(18), fill=BG_GLASS, outline=BORDER_SUBTLE, width=1)
-        _paste_contain(canvas, l_logo, (86, 310, 156, 380), shadow=False)
-    if r_logo and Path(r_logo).exists():
-        draw.rounded_rectangle(_box(912, 298, 1006, 392), radius=_s(18), fill=BG_GLASS, outline=BORDER_SUBTLE, width=1)
-        _paste_contain(canvas, r_logo, (924, 310, 994, 380), shadow=False)
+    ml = smart_upper(metric, lang)
+    f_ml = _load_font(16)
+    mlb = draw.textbbox((0, 0), ml, font=f_ml)
+    draw.text(((W - (mlb[2] - mlb[0])) // 2, py0 + 16), ml, font=f_ml, fill=ACCENT_GOLD)
 
-    ln, rn = _upper(l_name), _upper(r_name)
-    fln, frn = _fit_font(draw, ln, 400, 40, 24), _fit_font(draw, rn, 400, 40, 24)
-    draw.text((_s(285) - (draw.textbbox((0, 0), ln, font=fln)[2] // 2), _s(804)), ln, font=fln, fill=ACCENT_MINT if winner == "left" else WHITE)
-    draw.text((_s(795) - (draw.textbbox((0, 0), rn, font=frn)[2] // 2), _s(804)), rn, font=frn, fill=ACCENT_MINT if winner == "right" else WHITE)
+    l_bg = ACCENT_MINT if winner == "left" else GLASS_SUBTLE
+    r_bg = ACCENT_MINT if winner == "right" else GLASS_SUBTLE
+    l_fg = (10, 14, 22, 255) if winner == "left" else WHITE
+    r_fg = (10, 14, 22, 255) if winner == "right" else WHITE
 
-    draw.ellipse(_box(486, 520, 594, 628), fill=ACCENT_RED, outline=WHITE, width=3)
-    fvs = _load_font(44)
-    vsb = draw.textbbox((0, 0), "VS", font=fvs)
-    draw.text((_s(540) - (vsb[2] - vsb[0]) // 2, _s(548)), "VS", font=fvs, fill=WHITE)
+    draw.rounded_rectangle((50, py0 + 48, 344, py1 - 18), radius=16, fill=l_bg, outline=BORDER_LIGHT, width=1)
+    draw.rounded_rectangle((376, py0 + 48, 670, py1 - 18), radius=16, fill=r_bg, outline=BORDER_LIGHT, width=1)
 
-    draw.rounded_rectangle(_box(56, 940, 1024, 1275), radius=_s(28), fill=BG_GLASS, outline=ACCENT_GOLD, width=2)
-    ml = _upper(metric)
-    fml = _load_font(28)
-    mlb = draw.textbbox((0, 0), ml, font=fml)
-    draw.text((_s(540) - (mlb[2] - mlb[0]) // 2, _s(968)), ml, font=fml, fill=ACCENT_GOLD)
+    ln, rn = smart_upper(l_name, lang), smart_upper(r_name, lang)
+    lv, rv = smart_upper(l_val, lang), smart_upper(r_val, lang)
+    f_ln, f_rn = _fit_font(draw, ln, 260, 18, 13), _fit_font(draw, rn, 260, 18, 13)
+    f_lv, f_rv = _fit_font(draw, lv, 260, 34, 20), _fit_font(draw, rv, 260, 34, 20)
 
-    draw.rounded_rectangle(_box(88, 1025, 518, 1235), radius=_s(22), fill=ACCENT_MINT if winner == "left" else BG_GLASS_LIGHT, outline=BORDER_SUBTLE, width=2)
-    draw.rounded_rectangle(_box(562, 1025, 992, 1235), radius=_s(22), fill=ACCENT_MINT if winner == "right" else BG_GLASS_LIGHT, outline=BORDER_SUBTLE, width=2)
-
-    lv, rv = _upper(l_val), _upper(r_val)
-    flv, frv = _fit_font(draw, lv, 390, 56, 28), _fit_font(draw, rv, 390, 56, 28)
-    draw.text((_s(303) - (draw.textbbox((0, 0), lv, font=flv)[2] // 2), _s(1098)), lv, font=flv, fill=(10, 14, 22, 255) if winner == "left" else WHITE)
-    draw.text((_s(777) - (draw.textbbox((0, 0), rv, font=frv)[2] // 2), _s(1098)), rv, font=frv, fill=(10, 14, 22, 255) if winner == "right" else WHITE)
+    draw.text((197 - draw.textbbox((0, 0), ln, font=f_ln)[2] // 2, py0 + 60), ln, font=f_ln, fill=(10, 14, 22, 210) if winner == "left" else MUTED)
+    draw.text((523 - draw.textbbox((0, 0), rn, font=f_rn)[2] // 2, py0 + 60), rn, font=f_rn, fill=(10, 14, 22, 210) if winner == "right" else MUTED)
+    draw.text((197 - draw.textbbox((0, 0), lv, font=f_lv)[2] // 2, py0 + 92), lv, font=f_lv, fill=l_fg)
+    draw.text((523 - draw.textbbox((0, 0), rv, font=f_rv)[2] // 2, py0 + 92), rv, font=f_rv, fill=r_fg)
 
     if score:
-        st = _upper(score)
-        fsc = _load_font(30)
-        scw = draw.textbbox((0, 0), st, font=fsc)[2]
-        draw.rounded_rectangle(((W - scw) // 2 - _s(28), _s(1295), (W + scw) // 2 + _s(28), _s(1352)), radius=_s(16), fill=BG_GLASS, outline=BORDER_SUBTLE, width=2)
-        draw.text(((W - scw) // 2, _s(1306)), st, font=fsc, fill=WHITE)
+        st = smart_upper(score, lang)
+        f_sc = _load_font(17)
+        scw = draw.textbbox((0, 0), st, font=f_sc)[2]
+        draw.rounded_rectangle(((W - scw) // 2 - 18, 162, (W + scw) // 2 + 18, 194), radius=10, fill=GLASS_DARK, outline=BORDER_LIGHT, width=1)
+        draw.text(((W - scw) // 2, 169), st, font=f_sc, fill=WHITE)
 
     out_png.parent.mkdir(parents=True, exist_ok=True)
     canvas.save(out_png, "PNG")
 
 
 # ---------------------------------------------------------
-# ASS Dynamic Word-Pop Subtitles (720x1280 PlayRes)
+# Zero-Overflow, Turkish-Safe Dynamic Subtitles (ASS + CapCut SRT)
 # ---------------------------------------------------------
+def _group_words_safe(word_events: list[dict], max_words: int = 2, max_chars: int = 13) -> list[list[dict]]:
+    """Strict 2-word / 13-char grouping guarantees ZERO horizontal clipping even on long Turkish words."""
+    groups, cur = [], []
+    for w in word_events:
+        txt = w.get("word", "").replace("{", "").replace("}", "").replace("\n", " ").strip()
+        if not txt:
+            continue
+        if cur:
+            gap = w["start"] - cur[-1]["end"]
+            projected = " ".join([x["word"] for x in cur] + [txt])
+            if len(cur) >= max_words or gap > 0.42 or cur[-1]["word"].endswith((".", "!", "?", ":")) or len(projected) > max_chars:
+                groups.append(cur)
+                cur = []
+        cur.append({"word": txt, "start": w["start"], "end": w["end"]})
+    if cur:
+        groups.append(cur)
+    return groups
+
+
 def _fmt_ass_time(sec: float) -> str:
     s = max(0.0, float(sec))
     h, m = int(s // 3600), int((s % 3600) // 60)
@@ -976,11 +990,20 @@ def _fmt_ass_time(sec: float) -> str:
     return f"{h}:{m:02d}:{int(rem):02d}.{cs:02d}"
 
 
-def build_ass_captions(word_events: list[dict], out_ass: Path, highlight_hex: str = "00D4FF", margin_v_1080: int = 350):
-    margin_v = _s(margin_v_1080)
+def _fmt_srt_time(sec: float) -> str:
+    s = max(0.0, float(sec))
+    h, m = int(s // 3600), int((s % 3600) // 60)
+    rem = s % 60
+    ms = int(round((rem - int(rem)) * 1000))
+    if ms >= 1000:
+        ms, rem = 0, rem + 1
+    return f"{h:02d}:{m:02d}:{int(rem):02d},{ms:03d}"
+
+
+def build_ass_and_srt(word_events: list[dict], out_ass: Path, out_srt: Path, highlight_hex: str = "00D0FF", lang: str = "en", margin_v: int = 225):
     header = textwrap.dedent(f"""\
         [Script Info]
-        Title: Viral Shorts Studio
+        Title: Viral Shorts Studio v5
         ScriptType: v4.00+
         PlayResX: {W}
         PlayResY: {H}
@@ -989,28 +1012,22 @@ def build_ass_captions(word_events: list[dict], out_ass: Path, highlight_hex: st
 
         [V4+ Styles]
         Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-        Style: Main,DejaVu Sans,54,&H00FFFFFF,&H00FFFFFF,&H000A0C12,&H96000000,-1,0,0,0,100,100,1,0,1,5,3,2,46,46,{margin_v},1
+        Style: Main,DejaVu Sans,44,&H00FFFFFF,&H00FFFFFF,&H00080A10,&H96000000,-1,0,0,0,100,100,0.5,0,1,4.5,2.5,2,56,56,{margin_v},1
 
         [Events]
         Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
     """).strip()
-    lines = [header]
+    ass_lines = [header]
+    srt_blocks = []
 
-    groups, cur = [], []
-    for w in word_events:
-        txt = w.get("word", "").replace("{", "").replace("}", "").replace("\n", " ").strip()
-        if not txt:
-            continue
-        if cur:
-            gap = w["start"] - cur[-1]["end"]
-            if len(cur) >= 3 or gap > 0.45 or cur[-1]["word"].endswith((".", "!", "?", ":")) or len(" ".join(x["word"] for x in cur)) > 16:
-                groups.append(cur)
-                cur = []
-        cur.append({"word": txt, "start": w["start"], "end": w["end"]})
-    if cur:
-        groups.append(cur)
+    groups = _group_words_safe(word_events, max_words=2, max_chars=13)
 
-    for grp in groups:
+    for g_idx, grp in enumerate(groups, start=1):
+        g_start = grp[0]["start"]
+        g_end = max(grp[-1]["end"], g_start + 0.25)
+        srt_text = " ".join(smart_upper(x["word"], lang) for x in grp)
+        srt_blocks.append(f"{g_idx}\n{_fmt_srt_time(g_start)} --> {_fmt_srt_time(g_end)}\n{srt_text}\n")
+
         for idx, active in enumerate(grp):
             st = active["start"]
             en = grp[idx + 1]["start"] if idx + 1 < len(grp) else max(active["end"], st + 0.18)
@@ -1018,82 +1035,218 @@ def build_ass_captions(word_events: list[dict], out_ass: Path, highlight_hex: st
                 en = st + 0.12
             toks = []
             for j, tok in enumerate(grp):
-                up = _upper(tok["word"])
+                up = smart_upper(tok["word"], lang)
                 if j == idx:
-                    toks.append("{\\c&H" + highlight_hex + "&\\fscx108\\fscy108}" + up + "{\\c&HFFFFFF&\\fscx100\\fscy100}")
+                    toks.append("{\\c&H" + highlight_hex + "&\\fscx106\\fscy106}" + up + "{\\c&HFFFFFF&\\fscx100\\fscy100}")
                 else:
                     toks.append(up)
-            lines.append(f"Dialogue: 0,{_fmt_ass_time(st)},{_fmt_ass_time(en)},Main,,0,0,0,,{' '.join(toks)}")
+            ass_lines.append(f"Dialogue: 0,{_fmt_ass_time(st)},{_fmt_ass_time(en)},Main,,0,0,0,,{' '.join(toks)}")
 
     out_ass.parent.mkdir(parents=True, exist_ok=True)
-    out_ass.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    out_ass.write_text("\n".join(ass_lines) + "\n", encoding="utf-8")
+    out_srt.parent.mkdir(parents=True, exist_ok=True)
+    out_srt.write_text("\n".join(srt_blocks), encoding="utf-8")
 
 
 # ---------------------------------------------------------
-# AI Scriptwriter (Supports BOTH AIza... AND AQ... Vertex Express Keys!)
+# AI Scriptwriter (Supports BOTH AIza... AND AQ... Keys)
 # ---------------------------------------------------------
-SYSTEM_PROMPT = """You are a world-class viral YouTube Shorts / Reels producer for ANY topic (sports, history, logistics, tech, cars, finance, movies, science, geography).
+SYSTEM_PROMPT = """You are a viral YouTube Shorts / Reels producer for ANY topic.
 Output STRICT JSON ONLY (no markdown fences, no commentary).
-Write punchy, high-retention 22-30 second scripts with a 2-second hook and a comment-bait ending.
-CRITICAL: Always write `youtube_search`, `photo_query`, and `logo_query` in clear ENGLISH so Wikipedia/Wikimedia/YouTube find real crisp media—even when narration is Turkish!
+Write punchy 22-30 second scripts with a 2-second hook and a comment-bait ending.
+CRITICAL FOR VISUALS: Every scene MUST include a short, clean 2-3 word ENGLISH `stock_query` designed for Pixabay/Pexels stock HD video search (e.g. "container ship ocean", "tokyo neon street", "bullet train japan", "supercar driving road", "football stadium crowd", "microchip technology"). Avoid niche proper nouns in `stock_query`—use visual, filmable English phrases! Also include a rich `ai_prompt` describing a cinematic 9:16 shot for users who edit in CapCut/Veo.
 
 Choose schema matching `mode` (if `auto`, pick best of `story`, `ranking`, `quiz`, `versus`):
-1) `story`: {"id":"slug","mode":"story","series_tag":"TAG","title":"SHORT TITLE","logo_query":"optional brand/club","music_volume":0.15,"scenes":[{"narration":"...","youtube_search":"English clip query","photo_query":"Exact English Wikipedia topic","clip_start":18,"badge":"2021","headline":"SHORT BANNER","sfx":"whoosh","climax":false}]} (4 scenes)
-2) `ranking`: {"id":"slug","mode":"ranking","series_tag":"TOP 5","title":"TITLE","music_volume":0.17,"scenes":[{"type":"card","rank_badge":"#5","subject":"Exact Name","subtitle":"Brand/Club/Year","logo_query":"optional logo","photo_query":"Exact English Wikipedia title","stat_label":"METRIC","stat_value":"VAL","sub_stats":[{"label":"K1","value":"V1"},{"label":"K2","value":"V2"}],"narration":"...","youtube_search":"English clip query","clip_start":15,"sfx":"whoosh","accent":"mint"}]} (5 scenes #5->#1, #1 gold+reveal)
-3) `quiz`: {"id":"slug","mode":"quiz","series_tag":"QUIZ","title":"99% MISS THIS","music_volume":0.17,"clues":[{"label":"L1","value":"V1"},{"label":"L2","value":"V2"},{"label":"L3","value":"V3"},{"label":"L4","value":"V4"}],"scenes":[{"type":"clue","revealed_clues":1,"narration":"...","youtube_search":"...","photo_query":"...","clip_start":15,"sfx":"whoosh"},{"type":"clue","revealed_clues":2,"narration":"...","youtube_search":"...","photo_query":"...","clip_start":20,"sfx":"whoosh"},{"type":"clue","revealed_clues":3,"narration":"...","youtube_search":"...","photo_query":"...","clip_start":25,"sfx":"tick"},{"type":"clue","revealed_clues":4,"show_logo":true,"logo_query":"optional logo/flag","countdown":"3 • 2 • 1","narration":"...","youtube_search":"...","photo_query":"...","clip_start":30,"sfx":"tick"},{"type":"reveal","subject":"Answer","subtitle":"Category","photo_query":"Exact English Wikipedia name","logo_query":"optional","rank_badge":"ANSWER","stat_label":"FACT","stat_value":"VAL","sub_stats":[{"label":"K1","value":"V1"},{"label":"K2","value":"V2"}],"narration":"...","youtube_search":"...","clip_start":12,"sfx":"reveal","accent":"gold"}]}
-4) `versus`: {"id":"slug","mode":"versus","series_tag":"VS","title":"A VS B","music_volume":0.17,"left":{"name":"A","photo_query":"English Wikipedia A","logo_query":"Logo A"},"right":{"name":"B","photo_query":"English Wikipedia B","logo_query":"Logo B"},"scenes":[{"round_title":"ROUND 1","metric_label":"METRIC","left_value":"V1","right_value":"V2","winner":"left","score_text":"1 - 0","narration":"...","youtube_search":"...","photo_query":"...","clip_start":15,"sfx":"whoosh"}]} (3 rounds)
+1) `story`: {"id":"slug","mode":"story","series_tag":"TAG","title":"SHORT TITLE","music_volume":0.15,"scenes":[{"narration":"...","stock_query":"2-3 word visual English video query","ai_prompt":"Cinematic 9:16 shot description...","badge":"2021","headline":"SHORT BANNER","sfx":"whoosh"}]} (4 scenes)
+2) `ranking`: {"id":"slug","mode":"ranking","series_tag":"TOP 5","title":"TITLE","music_volume":0.16,"scenes":[{"type":"card","rank_badge":"#5","subject":"Item Name","subtitle":"Category/Year","country":"optional country for flag","stat_label":"METRIC","stat_value":"VAL","narration":"...","stock_query":"2-3 word visual English query","ai_prompt":"Cinematic shot...","sfx":"whoosh","accent":"mint"}]} (5 scenes #5->#1, #1 gold+reveal)
+3) `quiz`: {"id":"slug","mode":"quiz","series_tag":"QUIZ","title":"99% MISS THIS","music_volume":0.16,"clues":[{"label":"L1","value":"Short clue 1"},{"label":"L2","value":"Short clue 2"},{"label":"L3","value":"Short clue 3"},{"label":"L4","value":"Short clue 4"}],"scenes":[{"type":"clue","revealed_clues":1,"narration":"...","stock_query":"2-3 word English visual query","ai_prompt":"...","sfx":"whoosh"},{"type":"clue","revealed_clues":2,"narration":"...","stock_query":"...","ai_prompt":"...","sfx":"whoosh"},{"type":"clue","revealed_clues":3,"narration":"...","stock_query":"...","ai_prompt":"...","sfx":"tick"},{"type":"clue","revealed_clues":4,"country":"optional country name for flag hint","countdown":"3 • 2 • 1","narration":"...","stock_query":"...","ai_prompt":"...","sfx":"tick"},{"type":"reveal","subject":"Answer","subtitle":"Category","country":"optional country for flag","rank_badge":"ANSWER","stat_label":"FACT","stat_value":"VAL","narration":"...","stock_query":"...","ai_prompt":"...","sfx":"reveal","accent":"gold"}]}
+4) `versus`: {"id":"slug","mode":"versus","series_tag":"VS","title":"A VS B","music_volume":0.16,"left":{"name":"A"},"right":{"name":"B"},"scenes":[{"round_title":"ROUND 1","metric_label":"METRIC","left_value":"V1","right_value":"V2","winner":"left","score_text":"1 - 0","narration":"...","stock_query":"2-3 word English visual query","ai_prompt":"...","sfx":"whoosh"}]} (3 rounds)
 """
+
+
+def _parse_json_script(raw_text: str, mode: str, language: str, topic: str) -> dict:
+    raw = (raw_text or "").strip()
+    raw = re.sub(r"^```(?:json)?\s*|```$", "", raw, flags=re.MULTILINE).strip()
+    data = json.loads(raw)
+    if mode != "auto":
+        data["mode"] = mode
+    data["id"] = slugify(data.get("id") or topic)
+    data["lang"] = language
+    return data
+
+
+def _call_gemini_http_header(key: str, prompt: str, model: str, endpoint: str) -> str:
+    """Direct HTTP call using the new `x-goog-api-key` header (required for AQ. keys, also works for AIza)."""
+    url = f"{endpoint}/{model}:generateContent"
+    headers = {
+        "Content-Type": "application/json",
+        "x-goog-api-key": key,
+    }
+    payload = {
+        "systemInstruction": {"parts": [{"text": SYSTEM_PROMPT}]},
+        "contents": [{"role": "user", "parts": [{"text": prompt}]}],
+        "generationConfig": {
+            "temperature": 0.7,
+            "responseMimeType": "application/json",
+        },
+    }
+    resp = requests.post(url, headers=headers, json=payload, timeout=35)
+    if resp.status_code != 200:
+        raise RuntimeError(f"HTTP {resp.status_code}: {resp.text[:220]}")
+    body = resp.json()
+    cands = body.get("candidates") or []
+    parts = (cands[0].get("content") or {}).get("parts") or [] if cands else []
+    text = "".join(p.get("text", "") for p in parts).strip()
+    if not text:
+        raise RuntimeError("Boş model yanıtı")
+    return text
 
 
 def generate_ai_script(topic: str, mode: str, language: str, api_key: str) -> dict:
     key = (api_key or os.getenv("GEMINI_API_KEY", "")).strip()
     if not key:
         raise RuntimeError("Kendi konunu üretmek için ⚙️ Ayarlar'dan Gemini API Anahtarını gir (veya Hazır Örnekler sekmesini anahtarsız dene).")
-    from google import genai
-    from google.genai import types
 
-    lang_txt = "Turkish (natural, punchy spoken Turkish; keep youtube_search/photo_query/logo_query in English)" if language == "tr" else "English (punchy viral broadcast English)"
+    lang_txt = "Turkish (natural spoken Turkish; keep stock_query and ai_prompt in English)" if language == "tr" else "English (punchy viral broadcast English)"
     prompt = f"Requested Mode: {mode}\nLanguage: {lang_txt}\nTopic: {topic}\nReturn strict JSON."
-    cfg = types.GenerateContentConfig(
-        system_instruction=SYSTEM_PROMPT,
-        response_mime_type="application/json",
-        temperature=0.7,
+
+    # 1) Direct HTTP with `x-goog-api-key` header (works cleanly for AQ. and AIza without SDK version issues)
+    endpoints = (
+        [
+            "https://aiplatform.googleapis.com/v1/publishers/google/models",
+            "https://generativelanguage.googleapis.com/v1beta/models",
+        ]
+        if key.startswith("AQ.")
+        else [
+            "https://generativelanguage.googleapis.com/v1beta/models",
+            "https://aiplatform.googleapis.com/v1/publishers/google/models",
+        ]
     )
+    models = ["gemini-2.5-flash", "gemini-2.0-flash"]
+    errors = []
 
-    # Support BOTH Vertex AI Express Mode keys (AQ....) and standard AI Studio keys (AIza...)
-    modes_to_try = [True, False] if key.startswith("AQ.") else [False, True]
-    last_err = None
-    for use_vertex in modes_to_try:
-        try:
-            client = genai.Client(vertexai=use_vertex, api_key=key) if use_vertex else genai.Client(api_key=key)
-            resp = client.models.generate_content(model="gemini-2.5-flash", contents=prompt, config=cfg)
-            raw = (resp.text or "").strip()
-            raw = re.sub(r"^```json\s*|```$", "", raw, flags=re.MULTILINE).strip()
-            data = json.loads(raw)
-            if mode != "auto":
-                data["mode"] = mode
-            data["id"] = slugify(data.get("id") or topic)
-            return data
-        except Exception as exc:
-            last_err = exc
-    raise RuntimeError(f"API anahtarı doğrulanamadı: {last_err}")
+    for ep in endpoints:
+        for mdl in models:
+            try:
+                raw = _call_gemini_http_header(key, prompt, mdl, ep)
+                return _parse_json_script(raw, mode, language, topic)
+            except Exception as exc:
+                errors.append(f"REST({mdl}): {str(exc)[:120]}")
+
+    # 2) Fallback to google-genai SDK (both Vertex AI Express and Developer API modes)
+    try:
+        from google import genai
+        from google.genai import types
+
+        cfg = types.GenerateContentConfig(
+            system_instruction=SYSTEM_PROMPT,
+            response_mime_type="application/json",
+            temperature=0.7,
+        )
+        modes_to_try = [True, False] if key.startswith("AQ.") else [False, True]
+        for use_vertex in modes_to_try:
+            for mdl in models:
+                try:
+                    client = genai.Client(vertexai=use_vertex, api_key=key) if use_vertex else genai.Client(api_key=key)
+                    resp = client.models.generate_content(model=mdl, contents=prompt, config=cfg)
+                    return _parse_json_script(resp.text or "", mode, language, topic)
+                except Exception as exc:
+                    errors.append(f"SDK(vertex={use_vertex},{mdl}): {str(exc)[:120]}")
+    except Exception as exc:
+        errors.append(f"SDK import: {exc}")
+
+    raise RuntimeError("API anahtarı doğrulanamadı. Detay: " + " | ".join(errors[:2]))
+
+
+def _extract_scene_prompts(job: dict) -> list[dict]:
+    out = []
+    for i, sc in enumerate(job.get("scenes", []), start=1):
+        q = sc.get("stock_query") or sc.get("photo_query") or sc.get("youtube_search") or job.get("title", "")
+        prompt = sc.get("ai_prompt") or f"Cinematic vertical 9:16 footage of {q}, dramatic lighting, 4k, ultra sharp"
+        out.append({
+            "scene": i,
+            "narration": (sc.get("narration") or "").strip(),
+            "stock_query": q,
+            "ai_prompt": prompt,
+        })
+    return out
 
 
 # ---------------------------------------------------------
-# Master Pipeline — Ultra-Low-RAM for Render Free (512 MB)
+# Fast Production Kit Mode (5-second Voice MP3 + CapCut SRT + Prompts)
 # ---------------------------------------------------------
-def _compose_scene(bg_clip: Path, overlay_png: Path, out_mp4: Path, duration: float, sfx_path: Path | None, sfx_vol: float, clip_vol: float, narr_mp3: Path | None):
+def render_kit_only(
+    job: dict,
+    data_dir: Path,
+    out_id: str,
+    voice: str = "en-US-AndrewNeural",
+    lang: str = "en",
+    elevenlabs_key: str = "",
+    elevenlabs_voice: str = "",
+    progress_cb: Callable[[int, int, str], None] | None = None,
+) -> dict:
+    def report(step_idx: int, pct: int, msg: str):
+        if progress_cb:
+            progress_cb(step_idx, pct, msg)
+
+    work_dir = data_dir / "work" / f"kit_{out_id}"
+    if work_dir.exists():
+        shutil.rmtree(work_dir)
+    work_dir.mkdir(parents=True, exist_ok=True)
+    output_dir = data_dir / "output"
+    output_dir.mkdir(parents=True, exist_ok=True)
+
+    scenes = job.get("scenes", [])
+    narr_files, all_words, cursor = [], [], 0.0
+    eff_lang = "tr" if (lang == "tr" or (voice or "").startswith("tr-")) else "en"
+
+    for idx, sc in enumerate(scenes):
+        report(2, 20 + int((idx / max(len(scenes), 1)) * 55), f"Seslendirme hazırlanıyor ({idx + 1}/{len(scenes)})...")
+        text = (sc.get("narration") or "").strip()
+        if not text:
+            continue
+        mp3 = work_dir / f"narr_{idx:02d}.mp3"
+        _, dur, words = synthesize_line(text, mp3, voice=voice, elevenlabs_key=elevenlabs_key, elevenlabs_voice=elevenlabs_voice)
+        for w in words:
+            all_words.append({"word": w["word"], "start": round(cursor + w["start"], 3), "end": round(cursor + w["end"], 3)})
+        # Pad 0.22s silence between scenes for natural pacing
+        padded = work_dir / f"pad_{idx:02d}.mp3"
+        _run_cmd([
+            "ffmpeg", "-y", "-i", str(mp3),
+            "-af", f"apad=whole_dur={dur + 0.22:.3f},atrim=0:{dur + 0.22:.3f}",
+            "-c:a", "libmp3lame", "-b:a", "192k", str(padded),
+        ], timeout=40)
+        narr_files.append(padded)
+        cursor += dur + 0.22
+
+    report(3, 82, "Temiz ses dosyası (MP3) ve CapCut altyazısı (SRT) birleştiriliyor...")
+    out_mp3 = output_dir / f"{out_id}.mp3"
+    out_srt = output_dir / f"{out_id}.srt"
+    tmp_ass = work_dir / "tmp.ass"
+
+    if narr_files:
+        clist = work_dir / "alist.txt"
+        clist.write_text("\n".join(f"file '{p.resolve()}'" for p in narr_files) + "\n")
+        _run_cmd(["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", str(clist), "-c", "copy", str(out_mp3)], timeout=40)
+    build_ass_and_srt(all_words, tmp_ass, out_srt, lang=eff_lang)
+
+    shutil.rmtree(work_dir, ignore_errors=True)
+    report(4, 100, "Prodüksiyon kiti hazır! (MP3 + SRT + Promptlar)")
+    return {
+        "video_path": None,
+        "audio_path": out_mp3 if out_mp3.exists() else None,
+        "srt_path": out_srt if out_srt.exists() else None,
+        "prompts": _extract_scene_prompts(job),
+    }
+
+
+# ---------------------------------------------------------
+# Full HD Video + Production Kit Pipeline
+# ---------------------------------------------------------
+def _compose_scene(bg_clip: Path, overlay_png: Path, out_mp4: Path, duration: float, sfx_path: Path | None, sfx_vol: float, narr_mp3: Path | None):
     inputs = ["-i", str(bg_clip), "-loop", "1", "-t", f"{duration:.3f}", "-i", str(overlay_png)]
     fp = [f"[0:v][1:v]overlay=0:0:shortest=1,fps={FPS},format=yuv420p[vout]"]
     astreams = []
-
-    probe = subprocess.run(
-        ["ffprobe", "-v", "error", "-select_streams", "a", "-show_entries", "stream=codec_type", "-of", "csv=p=0", str(bg_clip)],
-        capture_output=True, text=True, timeout=15,
-    )
-    if probe.stdout.strip() and clip_vol > 0.001:
-        fp.append(f"[0:a]aresample=44100,aformat=channel_layouts=stereo,volume={clip_vol:.3f}[aclip]")
-        astreams.append("[aclip]")
 
     n_idx = 2
     if narr_mp3 and narr_mp3.exists():
@@ -1118,8 +1271,7 @@ def _compose_scene(bg_clip: Path, overlay_png: Path, out_mp4: Path, duration: fl
     _run_cmd([
         "ffmpeg", "-y", *inputs, "-filter_complex", ";".join(fp),
         "-map", "[vout]", "-map", "[aout]", "-t", f"{duration:.3f}",
-        *X264_LOW_RAM,
-        "-c:a", "aac", "-b:a", "128k", "-ar", "44100", "-ac", "2",
+        *X264_LOW_RAM, "-c:a", "aac", "-b:a", "128k", "-ar", "44100", "-ac", "2",
         str(out_mp4),
     ], err_prefix="Sahne birleştirme hatası", timeout=120)
 
@@ -1129,123 +1281,162 @@ def render_video(
     data_dir: Path,
     out_id: str,
     voice: str = "en-US-AndrewNeural",
+    lang: str = "en",
     music_vibe: str = "energetic",
     highlight_color: str = "gold",
+    pixabay_key: str = "",
+    pexels_key: str = "",
     elevenlabs_key: str = "",
     elevenlabs_voice: str = "",
     custom_music: str | None = None,
     fallback_clip: str | None = None,
     progress_cb: Callable[[int, int, str], None] | None = None,
-) -> Path:
+) -> dict:
     def report(step_idx: int, pct: int, msg: str):
         if progress_cb:
             progress_cb(step_idx, pct, msg)
 
     mode = job.get("mode", "story").lower()
+    eff_lang = "tr" if (lang == "tr" or job.get("lang") == "tr" or (voice or "").startswith("tr-")) else "en"
+    pxb_key = (pixabay_key or os.getenv("PIXABAY_API_KEY", "")).strip()
+    pxl_key = (pexels_key or os.getenv("PEXELS_API_KEY", "")).strip()
+
     work_dir = data_dir / "work" / out_id
     if work_dir.exists():
         shutil.rmtree(work_dir)
     work_dir.mkdir(parents=True, exist_ok=True)
 
-    logos_dir = data_dir / "assets" / "logos"
+    flags_dir = data_dir / "assets" / "flags"
     photos_dir = data_dir / "assets" / "photos"
     clips_dir = data_dir / "assets" / "clips"
     output_dir = data_dir / "output"
     output_dir.mkdir(parents=True, exist_ok=True)
 
-    report(1, 15, "Ses efektleri ve arka plan müziği hazırlanıyor...")
+    report(1, 12, "Ses efektleri ve arka plan müziği hazırlanıyor...")
     audio_assets = ensure_audio_assets(data_dir, music_vibe=job.get("music_vibe") or music_vibe, custom_music=custom_music)
     music_vol = float(job.get("music_volume", 0.16))
 
-    story_logo = fetch_logo(job.get("logo_query"), logos_dir) if job.get("logo_query") else None
-    vl_img = vr_img = vl_logo = vr_logo = None
-    if mode == "versus":
-        l_inf, r_inf = job.get("left", {}), job.get("right", {})
-        vl_img = fetch_subject_photo(l_inf.get("name"), photos_dir, search_hint=l_inf.get("photo_query"))
-        vr_img = fetch_subject_photo(r_inf.get("name"), photos_dir, search_hint=r_inf.get("photo_query"))
-        vl_logo = fetch_logo(l_inf.get("logo_query"), logos_dir)
-        vr_logo = fetch_logo(r_inf.get("logo_query"), logos_dir)
-
     scenes = job.get("scenes", [])
-    scene_mp4s, all_words, cursor = [], [], 0.0
+    scene_mp4s, voice_pads, all_words, cursor = [], [], [], 0.0
+    used_media_ids: set[str] = set()
 
     for idx, sc in enumerate(scenes):
-        base_pct = 20 + int((idx / max(len(scenes), 1)) * 55)
-        report(2, base_pct, f"Sahne {idx + 1}/{len(scenes)}: Görseller, klipler ve ses hazırlanıyor...")
+        base_pct = 18 + int((idx / max(len(scenes), 1)) * 58)
+        report(2, base_pct, f"Sahne {idx + 1}/{len(scenes)}: HD stok video ve seslendirme hazırlanıyor...")
 
         text = (sc.get("narration") or "").strip()
-        is_climax = bool(sc.get("climax", False))
         narr_mp3 = work_dir / f"narr_{idx:02d}.mp3"
         narr_dur, words = 0.0, []
         if text:
             _, narr_dur, words = synthesize_line(text, narr_mp3, voice=voice, elevenlabs_key=elevenlabs_key, elevenlabs_voice=elevenlabs_voice)
 
-        scene_dur = max(float(sc.get("duration", 0.0)), narr_dur + (0.22 if text else 0.0), 1.5)
+        scene_dur = max(float(sc.get("duration", 0.0)), narr_dur + (0.22 if text else 0.0), 1.8)
         for w in words:
             all_words.append({"word": w["word"], "start": round(cursor + w["start"], 3), "end": round(cursor + w["end"], 3)})
 
-        dark_bg = (mode != "story") and not bool(sc.get("bright_clip", False))
-        bg_clip = fetch_scene_footage(
+        # Save padded voice segment for clean downloadable MP3 (CapCut Web kit)
+        vpad = work_dir / f"vpad_{idx:02d}.mp3"
+        if text and narr_mp3.exists():
+            _run_cmd(["ffmpeg", "-y", "-i", str(narr_mp3), "-af", f"apad=whole_dur={scene_dur:.3f},atrim=0:{scene_dur:.3f}", "-c:a", "libmp3lame", "-b:a", "192k", str(vpad)], timeout=40)
+        else:
+            _run_cmd(["ffmpeg", "-y", "-f", "lavfi", "-t", f"{scene_dur:.3f}", "-i", "anullsrc=r=44100:cl=stereo", "-c:a", "libmp3lame", "-b:a", "128k", str(vpad)], timeout=40)
+        voice_pads.append(vpad)
+
+        query = sc.get("stock_query") or sc.get("photo_query") or sc.get("youtube_search") or job.get("title") or "cinematic city"
+        bg_clip = fetch_scene_video(
             clips_dir=clips_dir,
             photos_dir=photos_dir,
             duration=scene_dur,
+            query=query,
+            pixabay_key=pxb_key,
+            pexels_key=pxl_key,
             local_clip=sc.get("local_clip") or fallback_clip,
-            youtube_url=sc.get("youtube_url"),
-            youtube_search=sc.get("youtube_search"),
-            photo_fallback_query=sc.get("photo_query") or sc.get("subject") or job.get("title"),
-            start_time=sc.get("clip_start", 15),
-            dark_bg_mode=dark_bg,
+            used_ids=used_media_ids,
             scene_index=idx,
         )
-        if bg_clip is None:
-            bg_clip = work_dir / f"fb_{idx:02d}.mp4"
-            _run_cmd([
-                "ffmpeg", "-y",
-                "-f", "lavfi", "-i", f"color=c=#0B101C:s={W}x{H}:r={FPS}:d={scene_dur:.3f}",
-                "-f", "lavfi", "-i", f"anullsrc=r=44100:cl=stereo:d={scene_dur:.3f}",
-                *X264_LOW_RAM,
-                "-c:a", "aac", "-b:a", "128k", str(bg_clip),
-            ])
 
         ov_png = work_dir / f"ov_{idx:02d}.png"
         st = sc.get("type", mode)
+        flag_q = sc.get("country") or sc.get("logo_query")
+        flag_path = fetch_flag_or_badge(flag_q, flags_dir) if flag_q else None
+
         if mode == "story":
-            sc_logo = fetch_logo(sc.get("logo_query"), logos_dir) if sc.get("logo_query") else story_logo
-            render_story_overlay(ov_png, sc.get("category_tag") or job.get("series_tag", "STORY"), sc.get("bar_title") or job.get("title", ""), sc.get("badge", ""), sc.get("headline", ""), sc_logo, ACCENT_MINT if is_climax else ACCENT_GOLD)
+            render_minimal_story_overlay(
+                ov_png,
+                tag=sc.get("category_tag") or job.get("series_tag", "STORY"),
+                headline=sc.get("headline") or job.get("title", ""),
+                badge=sc.get("badge", ""),
+                lang=eff_lang,
+                accent=ACCENT_MINT if sc.get("climax") else ACCENT_GOLD,
+            )
         elif mode == "versus":
             l_inf, r_inf = job.get("left", {}), job.get("right", {})
-            render_versus_overlay(ov_png, job.get("series_tag", "VS"), sc.get("round_title") or job.get("title", ""), l_inf.get("name", "A"), r_inf.get("name", "B"), sc.get("left_value", ""), sc.get("right_value", ""), sc.get("metric_label", ""), sc.get("winner", "none"), sc.get("score_text", ""), vl_img, vr_img, vl_logo, vr_logo)
+            render_minimal_versus_overlay(
+                ov_png,
+                series_tag=job.get("series_tag", "VS"),
+                round_title=sc.get("round_title") or job.get("title", ""),
+                l_name=l_inf.get("name", "A"),
+                r_name=r_inf.get("name", "B"),
+                l_val=sc.get("left_value", ""),
+                r_val=sc.get("right_value", ""),
+                metric=sc.get("metric_label", ""),
+                winner=sc.get("winner", "none"),
+                score=sc.get("score_text", ""),
+                lang=eff_lang,
+            )
         elif st == "clue":
-            hl = fetch_logo(sc.get("logo_query"), logos_dir) if sc.get("logo_query") else None
-            render_quiz_overlay(ov_png, job.get("series_tag", "QUIZ"), sc.get("title") or job.get("title", ""), job.get("clues", []), int(sc.get("revealed_clues", idx + 1)), hl, bool(sc.get("show_logo", False)), sc.get("countdown", ""))
+            clues = job.get("clues", [])
+            c_idx = max(1, min(int(sc.get("revealed_clues", idx + 1)), max(len(clues), 1)))
+            c_obj = clues[c_idx - 1] if clues else {"label": "CLUE", "value": ""}
+            render_minimal_quiz_overlay(
+                ov_png,
+                series_tag=job.get("series_tag", "QUIZ"),
+                clue_index=c_idx,
+                total_clues=max(len(clues), 4),
+                clue_label=c_obj.get("label", f"CLUE {c_idx}"),
+                clue_value=c_obj.get("value", ""),
+                lang=eff_lang,
+                countdown=sc.get("countdown", ""),
+                flag_path=flag_path if sc.get("show_logo") or sc.get("country") else None,
+            )
         else:
             subj = sc.get("subject") or sc.get("player") or ""
-            s_img = fetch_subject_photo(subj, photos_dir, search_hint=sc.get("photo_query") or subj) if subj else None
-            s_logo = fetch_logo(sc.get("logo_query"), logos_dir) if sc.get("logo_query") else None
-            subs = [(x["label"], x["value"]) for x in sc.get("sub_stats", [])]
-            render_ranking_overlay(ov_png, job.get("series_tag", "TOP 5"), subj, sc.get("subtitle", ""), sc.get("rank_badge", ""), sc.get("stat_label", ""), sc.get("stat_value", ""), subs, s_img, s_logo, ACCENT_GOLD if sc.get("accent") == "gold" else ACCENT_MINT)
+            render_minimal_card_overlay(
+                ov_png,
+                series_tag=job.get("series_tag", "TOP 5"),
+                rank_badge=sc.get("rank_badge", ""),
+                subject=subj,
+                subtitle=sc.get("subtitle", ""),
+                stat_label=sc.get("stat_label", ""),
+                stat_value=sc.get("stat_value", ""),
+                flag_path=flag_path,
+                lang=eff_lang,
+                accent=ACCENT_GOLD if sc.get("accent") == "gold" else ACCENT_MINT,
+            )
 
-        sfx_key = sc.get("sfx", "impact" if is_climax else ("reveal" if st == "reveal" else "whoosh"))
-        clip_vol = float(sc.get("clip_audio_volume", 1.25 if is_climax else (0.14 if mode == "story" else 0.04)))
+        sfx_key = sc.get("sfx", "reveal" if st == "reveal" else "whoosh")
         scene_out = work_dir / f"scene_{idx:02d}.mp4"
-        _compose_scene(bg_clip, ov_png, scene_out, scene_dur, audio_assets.get(sfx_key), float(sc.get("sfx_volume", 0.72)), clip_vol, narr_mp3 if text else None)
+        _compose_scene(bg_clip, ov_png, scene_out, scene_dur, audio_assets.get(sfx_key), float(sc.get("sfx_volume", 0.55)), narr_mp3 if text else None)
         scene_mp4s.append(scene_out)
         cursor += scene_dur
         gc.collect()
 
-    report(3, 80, "Sahneler birleştiriliyor ve dinamik altyazılar hazırlanıyor...")
+    report(3, 82, "Sahneler birleştiriliyor ve taşmayan altyazılar hazırlanıyor...")
     concat_txt = work_dir / "concat.txt"
     concat_txt.write_text("\n".join(f"file '{p.resolve()}'" for p in scene_mp4s) + "\n")
     merged = work_dir / "merged.mp4"
-    # Zero-RAM stream copy concat (all scene clips share identical 720x1280 30fps h264/aac codec)
-    _run_cmd([
-        "ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", str(concat_txt),
-        "-c", "copy", str(merged),
-    ], err_prefix="Birleştirme hatası", timeout=60)
+    _run_cmd(["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", str(concat_txt), "-c", "copy", str(merged)], timeout=60)
+
+    # Export clean standalone MP3 voiceover for CapCut Web
+    out_mp3 = output_dir / f"{out_id}.mp3"
+    vlist = work_dir / "vlist.txt"
+    vlist.write_text("\n".join(f"file '{p.resolve()}'" for p in voice_pads) + "\n")
+    _run_cmd(["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", str(vlist), "-c", "copy", str(out_mp3)], timeout=40)
 
     total_dur = get_media_duration(merged)
     ass_path = work_dir / "captions.ass"
-    build_ass_captions(all_words, ass_path, highlight_hex=HIGHLIGHT_HEX.get(highlight_color, "00D4FF"), margin_v_1080=360 if mode == "story" else 305)
+    out_srt = output_dir / f"{out_id}.srt"
+    build_ass_and_srt(all_words, ass_path, out_srt, highlight_hex=HIGHLIGHT_HEX.get(highlight_color, "00D0FF"), lang=eff_lang, margin_v=225)
 
     report(4, 92, "Final HD MP4 (720×1280) dışa aktarılıyor...")
     final_mp4 = output_dir / f"{out_id}.mp4"
@@ -1260,75 +1451,79 @@ def render_video(
             f"[0:a][music]amix=inputs=2:duration=first:dropout_transition=0:normalize=0,alimiter=limit=0.95[afinal]"
         ),
         "-map", "[vfinal]", "-map", "[afinal]", "-t", f"{total_dur:.3f}",
-        *X264_LOW_RAM,
-        "-movflags", "+faststart", "-c:a", "aac", "-b:a", "128k", "-ar", "44100", "-ac", "2",
+        *X264_LOW_RAM, "-movflags", "+faststart", "-c:a", "aac", "-b:a", "128k", "-ar", "44100", "-ac", "2",
         str(final_mp4),
     ], err_prefix="Final render hatası", timeout=150)
 
     shutil.rmtree(work_dir, ignore_errors=True)
     gc.collect()
-    report(4, 100, "Video hazır!")
-    return final_mp4
+    report(4, 100, "Video ve prodüksiyon kiti hazır!")
+    return {
+        "video_path": final_mp4,
+        "audio_path": out_mp3 if out_mp3.exists() else None,
+        "srt_path": out_srt if out_srt.exists() else None,
+        "prompts": _extract_scene_prompts(job),
+    }
 
 
 # ---------------------------------------------------------
-# 4 Ready-to-Use Zero-API-Key Presets
+# 4 Clean Stock-Video-Optimized Presets
 # ---------------------------------------------------------
 PRESETS = {
     "suez": {
         "meta": {"id": "suez", "title": "Süveyş Kanalı'nı Kilitleyen Gemi", "category": "Lojistik • Belgesel", "lang": "en", "badge": "EN", "emoji": "🚢", "desc": "Tek bir geminin dünya ticaretini 6 gün nasıl durdurduğu."},
         "job": {
-            "id": "ever_given_suez", "mode": "story", "series_tag": "GLOBAL LOGISTICS", "title": "THE SHIP THAT STOPPED TRADE", "logo_query": "Evergreen Marine", "music_vibe": "documentary", "music_volume": 0.16,
+            "id": "ever_given_suez", "mode": "story", "lang": "en", "series_tag": "GLOBAL LOGISTICS", "title": "THE SHIP THAT STOPPED TRADE", "music_vibe": "documentary", "music_volume": 0.16,
             "scenes": [
-                {"narration": "In March twenty twenty-one, a single four-hundred-meter cargo ship wedged itself diagonally across the Suez Canal.", "youtube_search": "Ever Given Suez Canal blocked aerial footage", "photo_query": "Ever Given", "clip_start": 12, "badge": "MARCH 2021", "headline": "400 METERS • STUCK", "sfx": "impact"},
-                {"narration": "Within hours, over four hundred ships were trapped in a massive floating traffic jam connecting Europe and Asia.", "youtube_search": "Suez Canal traffic jam ships waiting satellite", "photo_query": "Suez Canal", "clip_start": 20, "badge": "400+ SHIPS", "headline": "12% OF WORLD TRADE FROZEN", "sfx": "whoosh"},
-                {"narration": "Every single hour the Ever Given stayed stuck cost the global economy four hundred million dollars.", "youtube_search": "Ever Given excavator digging Suez Canal", "photo_query": "2021 Suez Canal obstruction", "clip_start": 16, "badge": "$9.6B / DAY", "headline": "$400 MILLION PER HOUR", "sfx": "impact"},
-                {"narration": "Six days later, a supermoon high tide helped tugboats pull it free—proving how fragile global supply chains really are.", "youtube_search": "Ever Given refloated Suez Canal tugboats", "photo_query": "Container ship", "clip_start": 24, "badge": "6 DAYS LATER", "headline": "HOW FRAGILE IS TRADE?", "sfx": "reveal"},
+                {"narration": "In March twenty twenty-one, a single four-hundred-meter cargo ship wedged itself diagonally across the Suez Canal.", "stock_query": "container ship ocean", "ai_prompt": "Aerial drone view of a massive container cargo ship stuck diagonally in a narrow desert canal, golden hour lighting, 9:16 vertical 4k", "badge": "MARCH 2021", "headline": "400 METERS • STUCK", "sfx": "impact"},
+                {"narration": "Within hours, over four hundred ships were trapped in a massive floating traffic jam connecting Europe and Asia.", "stock_query": "cargo ships port aerial", "ai_prompt": "Hundreds of cargo ships waiting anchored in turquoise sea near a desert coastline, cinematic aerial shot, 9:16", "badge": "400+ SHIPS", "headline": "12% OF TRADE FROZEN", "sfx": "whoosh"},
+                {"narration": "Every single hour the ship stayed stuck cost the global economy four hundred million dollars.", "stock_query": "shipping containers crane", "ai_prompt": "Busy international shipping port cranes and towering colorful containers at dusk, dramatic financial tension, 9:16", "badge": "$9.6B / DAY", "headline": "$400M EVERY HOUR", "sfx": "impact"},
+                {"narration": "Six days later, a supermoon high tide helped tugboats pull it free—proving how fragile global supply chains really are.", "stock_query": "cargo ship sailing sea", "ai_prompt": "Massive container vessel sailing freely through sunlit ocean waves escorted by tugboats, epic cinematic shot, 9:16", "badge": "6 DAYS LATER", "headline": "HOW FRAGILE IS TRADE?", "sfx": "reveal"},
             ],
         },
     },
     "nvidia_apple": {
         "meta": {"id": "nvidia_apple", "title": "NVIDIA vs APPLE — 3 Trilyon $ Savaşı", "category": "Teknoloji • VS", "lang": "en", "badge": "EN", "emoji": "⚔️", "desc": "İki dev şirketin gelir, kâr marjı ve hisse patlaması kapışması."},
         "job": {
-            "id": "nvidia_vs_apple", "mode": "versus", "series_tag": "TECH GIANTS VS", "title": "NVIDIA VS APPLE", "music_vibe": "tech", "music_volume": 0.17,
-            "left": {"name": "NVIDIA", "photo_query": "Jensen Huang", "logo_query": "Nvidia"},
-            "right": {"name": "APPLE", "photo_query": "Tim Cook", "logo_query": "Apple Inc."},
+            "id": "nvidia_vs_apple", "mode": "versus", "lang": "en", "series_tag": "TECH GIANTS VS", "title": "NVIDIA VS APPLE", "music_vibe": "tech", "music_volume": 0.16,
+            "left": {"name": "NVIDIA"},
+            "right": {"name": "APPLE"},
             "scenes": [
-                {"round_title": "ROUND 1 • REVENUE", "metric_label": "ANNUAL SALES", "left_value": "$130B+", "right_value": "$391B", "winner": "right", "score_text": "NVIDIA 0 - 1 APPLE", "narration": "Nvidia versus Apple—who actually rules tech? Round one: annual revenue. Apple still towers with nearly four hundred billion dollars.", "youtube_search": "Apple Park headquarters aerial 4k", "photo_query": "Apple Park", "clip_start": 15, "sfx": "whoosh"},
-                {"round_title": "ROUND 2 • MARGIN", "metric_label": "GROSS PROFIT MARGIN", "left_value": "75%", "right_value": "46%", "winner": "left", "score_text": "NVIDIA 1 - 1 APPLE", "narration": "Round two: profit margins. Nvidia's AI chips print cash at an insane seventy-five percent margin, tying the score.", "youtube_search": "Nvidia AI data center GPU showcase", "photo_query": "Nvidia headquarters", "clip_start": 18, "sfx": "impact"},
-                {"round_title": "FINAL ROUND • GROWTH", "metric_label": "5-YEAR STOCK SURGE", "left_value": "+2,200%", "right_value": "+240%", "winner": "left", "score_text": "WINNER: NVIDIA (2 - 1)", "narration": "Final round: five-year growth. Nvidia exploded over two thousand percent to power the entire AI revolution. Which stock would you buy? Comment below!", "youtube_search": "Stock market trading futuristic screen", "photo_query": "Graphics processing unit", "clip_start": 12, "sfx": "reveal"},
+                {"round_title": "ROUND 1 • ANNUAL SALES", "metric_label": "YEARLY REVENUE", "left_value": "$130B+", "right_value": "$391B", "winner": "right", "score_text": "NVIDIA 0 - 1 APPLE", "narration": "Nvidia versus Apple—who actually rules tech? Round one: annual revenue. Apple still towers with nearly four hundred billion dollars.", "stock_query": "modern glass tech office", "ai_prompt": "Sleek futuristic glass corporate headquarters surrounded by trees at sunset, cinematic aerial, 9:16", "sfx": "whoosh"},
+                {"round_title": "ROUND 2 • MARGINS", "metric_label": "GROSS PROFIT MARGIN", "left_value": "75%", "right_value": "46%", "winner": "left", "score_text": "NVIDIA 1 - 1 APPLE", "narration": "Round two: profit margins. Nvidia's AI chips print cash at an insane seventy-five percent margin, tying the score.", "stock_query": "microchip circuit technology", "ai_prompt": "Macro cinematic glowing AI silicon microchip inside a dark neon server room, ultra detailed 4k, 9:16", "sfx": "impact"},
+                {"round_title": "FINAL • 5-YEAR GROWTH", "metric_label": "STOCK SURGE", "left_value": "+2,200%", "right_value": "+240%", "winner": "left", "score_text": "WINNER: NVIDIA (2 - 1)", "narration": "Final round: five-year growth. Nvidia exploded over two thousand percent to power the AI revolution. Which stock would you buy? Comment below!", "stock_query": "stock market chart screen", "ai_prompt": "Glowing green financial stock chart skyrocketing upward on sleek dark glass trading screens, 9:16", "sfx": "reveal"},
             ],
         },
     },
     "cars": {
         "meta": {"id": "cars", "title": "Tarihin En Pahalı 5 Arabası", "category": "Otomobil • Top 5", "lang": "en", "badge": "EN", "emoji": "🏎️", "desc": "Rolls-Royce, Ferrari ve 143 milyon dolarlık rekor Mercedes."},
         "job": {
-            "id": "top5_expensive_cars", "mode": "ranking", "series_tag": "LUXURY CARS", "title": "MOST EXPENSIVE CARS", "music_vibe": "energetic", "music_volume": 0.17,
+            "id": "top5_expensive_cars", "mode": "ranking", "lang": "en", "series_tag": "LUXURY CARS", "title": "MOST EXPENSIVE CARS", "music_vibe": "energetic", "music_volume": 0.16,
             "scenes": [
-                {"type": "card", "rank_badge": "#5", "subject": "Rolls-Royce Boat Tail", "subtitle": "Rolls-Royce • UK", "logo_query": "Rolls-Royce", "photo_query": "Rolls-Royce Boat Tail", "stat_label": "PRICE", "stat_value": "$28M", "sub_stats": [{"label": "UNITS", "value": "ONLY 3"}, {"label": "TYPE", "value": "COACHBUILT"}], "narration": "The five most expensive cars ever sold. Number five: the Rolls-Royce Boat Tail at twenty-eight million dollars.", "youtube_search": "Rolls Royce Boat Tail 4k", "clip_start": 15, "sfx": "whoosh"},
-                {"type": "card", "rank_badge": "#4", "subject": "Rolls-Royce Droptail", "subtitle": "La Rose Noire", "logo_query": "Rolls-Royce", "photo_query": "Rolls-Royce Droptail", "stat_label": "PRICE", "stat_value": "$30M", "sub_stats": [{"label": "UNITS", "value": "ONLY 4"}, {"label": "ENGINE", "value": "V12"}], "narration": "Number four: the Rolls-Royce Droptail, hand-built for thirty million dollars.", "youtube_search": "Rolls Royce Droptail reveal 4k", "clip_start": 18, "sfx": "whoosh"},
-                {"type": "card", "rank_badge": "#3", "subject": "Ferrari 335 S Spider", "subtitle": "Ferrari • 1957", "logo_query": "Ferrari", "photo_query": "Ferrari 335 S", "stat_label": "AUCTION", "stat_value": "$35.7M", "sub_stats": [{"label": "YEAR", "value": "1957"}, {"label": "ORIGIN", "value": "ITALY"}], "narration": "Number three: the nineteen fifty-seven Ferrari three-thirty-five S, sold for thirty-five point seven million.", "youtube_search": "Ferrari 335 S classic race car", "clip_start": 14, "sfx": "whoosh"},
-                {"type": "card", "rank_badge": "#2", "subject": "Ferrari 250 GTO", "subtitle": "Ferrari • 1962", "logo_query": "Ferrari", "photo_query": "Ferrari 250 GTO", "stat_label": "AUCTION", "stat_value": "$51.7M", "sub_stats": [{"label": "YEAR", "value": "1962"}, {"label": "UNITS", "value": "36 BUILT"}], "narration": "Number two: the legendary Ferrari two-fifty GTO, fetching fifty-one point seven million dollars.", "youtube_search": "Ferrari 250 GTO driving 4k", "clip_start": 16, "sfx": "impact"},
-                {"type": "card", "rank_badge": "#1", "subject": "Mercedes 300 SLR Uhlenhaut", "subtitle": "Mercedes-Benz • 1955", "logo_query": "Mercedes-Benz", "photo_query": "Mercedes-Benz 300 SLR", "stat_label": "RECORD", "stat_value": "$143M", "sub_stats": [{"label": "YEAR", "value": "1955"}, {"label": "UNITS", "value": "ONLY 2"}], "narration": "And number one: the Mercedes three-hundred SLR Uhlenhaut Coupe—sold secretly for one hundred forty-three million dollars! Would you ever drive it?", "youtube_search": "Mercedes 300 SLR Uhlenhaut Coupe", "clip_start": 15, "sfx": "reveal", "accent": "gold"},
+                {"type": "card", "rank_badge": "#5", "subject": "Rolls-Royce Boat Tail", "subtitle": "ROLLS-ROYCE • UK", "country": "uk", "stat_label": "PRICE", "stat_value": "$28M", "narration": "The five most expensive cars ever sold. Number five: the Rolls-Royce Boat Tail at twenty-eight million dollars.", "stock_query": "luxury car driving city", "ai_prompt": "Ultra luxury bespoke convertible parked by Mediterranean yacht harbor at golden hour, 9:16", "sfx": "whoosh"},
+                {"type": "card", "rank_badge": "#4", "subject": "Rolls-Royce Droptail", "subtitle": "LA ROSE NOIRE", "country": "uk", "stat_label": "PRICE", "stat_value": "$30M", "narration": "Number four: the Rolls-Royce Droptail, hand-built for thirty million dollars.", "stock_query": "luxury black sports car", "ai_prompt": "Dark crimson bespoke luxury roadster under moody studio spotlights, cinematic slow pan, 9:16", "sfx": "whoosh"},
+                {"type": "card", "rank_badge": "#3", "subject": "Ferrari 335 S Spider", "subtitle": "FERRARI • 1957", "country": "italy", "stat_label": "AUCTION", "stat_value": "$35.7M", "narration": "Number three: the nineteen fifty-seven Ferrari three-thirty-five S, sold for thirty-five point seven million.", "stock_query": "red classic sports car", "ai_prompt": "Vintage red 1950s Italian race car speeding along scenic coastal mountain road, film grain, 9:16", "sfx": "whoosh"},
+                {"type": "card", "rank_badge": "#2", "subject": "Ferrari 250 GTO", "subtitle": "FERRARI • 1962", "country": "italy", "stat_label": "AUCTION", "stat_value": "$51.7M", "narration": "Number two: the legendary Ferrari two-fifty GTO, fetching fifty-one point seven million dollars.", "stock_query": "red ferrari supercar road", "ai_prompt": "Classic red Ferrari coupe roaring through Italian cypress hills at sunset, cinematic tracking shot, 9:16", "sfx": "impact"},
+                {"type": "card", "rank_badge": "#1", "subject": "Mercedes 300 SLR", "subtitle": "UHLENHAUT COUPE • 1955", "country": "germany", "stat_label": "RECORD", "stat_value": "$143M", "narration": "And number one: the nineteen fifty-five Mercedes three-hundred SLR—sold secretly for one hundred forty-three million dollars! Would you ever drive it?", "stock_query": "silver vintage sports car", "ai_prompt": "Iconic silver gullwing 1955 Mercedes coupe gleaming inside dramatic dark museum spotlight, 9:16", "sfx": "reveal", "accent": "gold"},
             ],
         },
     },
     "quiz_tr": {
-        "meta": {"id": "quiz_tr", "title": "Bu Ülkeyi 4 İpucundan Tanı!", "category": "Genel Kültür • Quiz", "lang": "tr", "badge": "TR", "emoji": "❓", "desc": "4 kademeli ipucu, bayrak sürprizi ve 3-2-1 geri sayımlı Türkçe quiz."},
+        "meta": {"id": "quiz_tr", "title": "Bu Ülkeyi 4 İpucundan Tanı!", "category": "Genel Kültür • Quiz", "lang": "tr", "badge": "TR", "emoji": "❓", "desc": "4 kademeli ipucu, gerçek HD şehir görüntüleri ve 3-2-1 geri sayımlı Türkçe quiz."},
         "job": {
-            "id": "ulkeyi_tahmin_et", "mode": "quiz", "series_tag": "ÜLKEYİ TAHMİN ET", "title": "%90 İLK İPUCUDA BİLEMİYOR", "music_vibe": "energetic", "music_volume": 0.17,
+            "id": "ulkeyi_tahmin_et", "mode": "quiz", "lang": "tr", "series_tag": "ÜLKEYİ TAHMİN ET", "title": "%90 İLK İPUCUDA BİLEMİYOR", "music_vibe": "energetic", "music_volume": 0.16,
             "clues": [
                 {"label": "COĞRAFYA", "value": "14.000'den fazla adadan oluşur"},
-                {"label": "ULAŞIM", "value": "Hızlı trenleri yılda 1 dk bile gecikmez"},
-                {"label": "KÜLTÜR", "value": "Otomat sayısı 4 milyonu geçer"},
-                {"label": "SON İPUCU", "value": "Başkenti dünyanın en kalabalık metropolü"},
+                {"label": "ULAŞIM", "value": "Hızlı trenleri 1 dk bile gecikmez"},
+                {"label": "KÜLTÜR", "value": "4 milyondan fazla otomat bulunur"},
+                {"label": "SON İPUCU", "value": "Dünyanın en kalabalık başkenti"},
             ],
             "scenes": [
-                {"type": "clue", "revealed_clues": 1, "narration": "Bu ülkeyi süren dolmadan bilebilir misin? İlk ipucu: tam on dört binden fazla adadan oluşuyor.", "youtube_search": "aerial island ocean coast 4k", "photo_query": "Mount Fuji", "clip_start": 15, "sfx": "whoosh"},
-                {"type": "clue", "revealed_clues": 2, "narration": "İkinci ipucu: hızlı tren ağında yıllık ortalama gecikme bir dakikanın bile altında.", "youtube_search": "Shinkansen bullet train passing 4k", "photo_query": "Shinkansen", "clip_start": 18, "sfx": "whoosh"},
-                {"type": "clue", "revealed_clues": 3, "narration": "Üçüncü ipucu: sokaklarında dört milyondan fazla yiyecek ve içecek otomatı bulunuyor.", "youtube_search": "Tokyo neon street night walk 4k", "photo_query": "Shibuya Crossing", "clip_start": 20, "sfx": "tick"},
-                {"type": "clue", "revealed_clues": 4, "show_logo": True, "logo_query": "Flag of Japan", "countdown": "3 • 2 • 1", "narration": "Ve son ipucu: başkenti dünyanın en kalabalık metropolü. Üç, iki, bir...", "youtube_search": "Tokyo skyline aerial 4k", "photo_query": "Tokyo Tower", "clip_start": 22, "sfx": "tick"},
-                {"type": "reveal", "subject": "JAPONYA", "subtitle": "DOĞU ASYA • TOKYO", "photo_query": "Tokyo", "logo_query": "Flag of Japan", "rank_badge": "CEVAP", "stat_label": "NÜFUS", "stat_value": "124 MİLYON", "sub_stats": [{"label": "BAŞKENT", "value": "TOKYO"}, {"label": "ADA", "value": "14.125"}], "narration": "Doğru cevap Japonya! Kaçıncı ipucunda bildin? Yorumlara yaz!", "youtube_search": "Japan cinematic montage 4k", "clip_start": 15, "sfx": "reveal", "accent": "gold"},
+                {"type": "clue", "revealed_clues": 1, "narration": "Bu ülkeyi süren dolmadan bilebilir misin? İlk ipucu: tam on dört binden fazla adadan oluşuyor.", "stock_query": "ocean island aerial coast", "ai_prompt": "Dramatic aerial drone shot over volcanic green islands surrounded by deep blue Pacific ocean, 9:16", "sfx": "whoosh"},
+                {"type": "clue", "revealed_clues": 2, "narration": "İkinci ipucu: hızlı tren ağında yıllık ortalama gecikme bir dakikanın bile altında.", "stock_query": "high speed train moving", "ai_prompt": "Sleek white bullet train gliding rapidly past snow-capped mountain at sunrise, 9:16", "sfx": "whoosh"},
+                {"type": "clue", "revealed_clues": 3, "narration": "Üçüncü ipucu: sokaklarında dört milyondan fazla yiyecek ve içecek otomatı bulunuyor.", "stock_query": "neon city street night", "ai_prompt": "Vibrant rain-slicked Asian neon alley at night with glowing vending machines, cyberpunk mood, 9:16", "sfx": "tick"},
+                {"type": "clue", "revealed_clues": 4, "country": "japan", "show_logo": True, "countdown": "3 • 2 • 1", "narration": "Ve son ipucu: başkenti dünyanın en kalabalık metropolü. Üç, iki, bir...", "stock_query": "tokyo city skyline night", "ai_prompt": "Breathtaking night aerial shot over glowing Tokyo skyscrapers and bustling crosswalk, 9:16", "sfx": "tick"},
+                {"type": "reveal", "subject": "JAPONYA", "subtitle": "DOĞU ASYA • TOKYO", "country": "japan", "rank_badge": "CEVAP", "stat_label": "NÜFUS", "stat_value": "124 MİLYON", "narration": "Doğru cevap Japonya! Kaçıncı ipucunda bildin? Yorumlara yaz!", "stock_query": "mount fuji japan", "ai_prompt": "Iconic Mount Fuji framed by pink cherry blossoms and traditional pagoda at golden hour, 9:16", "sfx": "reveal", "accent": "gold"},
             ],
         },
     },

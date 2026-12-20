@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Viral Shorts Studio — Online Video Stüdyosu</title>
+  <title>Viral Shorts Studio — HD Video & Prodüksiyon Kiti</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <style>
@@ -16,10 +16,9 @@
       --text: #f8fafc;
       --muted: #94a3b8;
       --amber: #f59e0b;
-      --orange: #f97316;
       --mint: #10b981;
+      --cyan: #38bdf8;
       --red: #ef4444;
-      --radius: 18px;
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
@@ -30,10 +29,7 @@
         var(--bg);
       color: var(--text);
       min-height: 100vh;
-      -webkit-font-smoothing: antialiased;
     }
-
-    /* Top Navigation Bar */
     header {
       max-width: 1240px;
       margin: 0 auto;
@@ -43,525 +39,205 @@
       justify-content: space-between;
       gap: 16px;
     }
-    .brand {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-    }
+    .brand { display: flex; align-items: center; gap: 12px; }
     .brand-logo {
-      width: 42px;
-      height: 42px;
-      border-radius: 13px;
+      width: 42px; height: 42px; border-radius: 13px;
       background: linear-gradient(135deg, #f59e0b, #ef4444);
-      display: grid;
-      place-items: center;
-      font-size: 20px;
+      display: grid; place-items: center; font-size: 20px;
       box-shadow: 0 8px 24px rgba(245, 158, 11, 0.35);
     }
-    .brand h1 {
-      font-size: 18px;
-      font-weight: 800;
-      letter-spacing: -0.02em;
-    }
+    .brand h1 { font-size: 18px; font-weight: 800; letter-spacing: -0.02em; }
     .brand span {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      font-size: 11px;
-      font-weight: 600;
-      color: #34d399;
-      background: rgba(16, 185, 129, 0.12);
-      border: 1px solid rgba(16, 185, 129, 0.25);
-      padding: 3px 9px;
-      border-radius: 999px;
-      margin-left: 8px;
-      vertical-align: middle;
+      display: inline-flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 600;
+      color: #34d399; background: rgba(16, 185, 129, 0.12);
+      border: 1px solid rgba(16, 185, 129, 0.25); padding: 3px 9px; border-radius: 999px; margin-left: 8px;
     }
-    .brand span::before {
-      content: "";
-      width: 6px;
-      height: 6px;
-      border-radius: 50%;
-      background: #34d399;
-      box-shadow: 0 0 8px #34d399;
-    }
-
     .settings-btn {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      background: var(--panel);
-      color: var(--text);
-      border: 1px solid var(--border-strong);
-      padding: 10px 16px;
-      border-radius: 12px;
-      font-size: 13px;
-      font-weight: 600;
-      cursor: pointer;
-      transition: 0.2s;
+      display: inline-flex; align-items: center; gap: 8px; background: var(--panel);
+      color: var(--text); border: 1px solid var(--border-strong); padding: 10px 16px;
+      border-radius: 12px; font-size: 13px; font-weight: 600; cursor: pointer; transition: 0.2s;
     }
     .settings-btn:hover { background: var(--panel-2); border-color: var(--amber); }
-    .key-dot {
-      width: 8px;
-      height: 8px;
-      border-radius: 50%;
-      background: var(--amber);
-    }
+    .key-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--amber); }
     .key-dot.ok { background: var(--mint); box-shadow: 0 0 8px var(--mint); }
 
-    /* Main Grid */
     main {
-      max-width: 1240px;
-      margin: 0 auto;
-      padding: 8px 24px 48px;
-      display: grid;
-      grid-template-columns: 1.25fr 0.85fr;
-      gap: 28px;
-      align-items: start;
+      max-width: 1240px; margin: 0 auto; padding: 8px 24px 48px;
+      display: grid; grid-template-columns: 1.25fr 0.85fr; gap: 28px; align-items: start;
     }
-    @media (max-width: 960px) {
-      main { grid-template-columns: 1fr; }
-    }
+    @media (max-width: 960px) { main { grid-template-columns: 1fr; } }
 
     .card {
-      background: rgba(17, 21, 34, 0.86);
-      backdrop-filter: blur(18px);
-      border: 1px solid var(--border);
-      border-radius: 24px;
-      padding: 26px;
+      background: rgba(17, 21, 34, 0.88); backdrop-filter: blur(18px);
+      border: 1px solid var(--border); border-radius: 24px; padding: 26px;
       box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
     }
-
-    /* Segmented Mode Tabs */
     .tabs {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 6px;
-      background: #0b0e17;
-      padding: 6px;
-      border-radius: 16px;
-      border: 1px solid var(--border);
-      margin-bottom: 24px;
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px;
+      background: #0b0e17; padding: 6px; border-radius: 16px; border: 1px solid var(--border); margin-bottom: 22px;
     }
     .tab-btn {
-      border: none;
-      background: transparent;
-      color: var(--muted);
-      font-family: inherit;
-      font-size: 13px;
-      font-weight: 600;
-      padding: 11px 10px;
-      border-radius: 12px;
-      cursor: pointer;
-      transition: 0.2s;
+      border: none; background: transparent; color: var(--muted); font-family: inherit;
+      font-size: 13px; font-weight: 600; padding: 11px 10px; border-radius: 12px; cursor: pointer;
     }
-    .tab-btn.active {
-      background: var(--panel-2);
-      color: var(--text);
-      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3);
-    }
-
+    .tab-btn.active { background: var(--panel-2); color: var(--text); }
     .tab-pane { display: none; }
     .tab-pane.active { display: block; }
 
     label.field-lbl {
-      display: block;
-      font-size: 12px;
-      font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: 0.06em;
-      color: var(--muted);
-      margin-bottom: 8px;
+      display: block; font-size: 11.5px; font-weight: 700; text-transform: uppercase;
+      letter-spacing: 0.06em; color: var(--muted); margin-bottom: 8px;
     }
-
     textarea, input[type="text"], input[type="password"], select {
-      width: 100%;
-      background: #0b0e17;
-      border: 1px solid var(--border-strong);
-      color: var(--text);
-      font-family: inherit;
-      font-size: 15px;
-      border-radius: 14px;
-      padding: 14px 16px;
-      outline: none;
-      transition: 0.2s;
+      width: 100%; background: #0b0e17; border: 1px solid var(--border-strong); color: var(--text);
+      font-family: inherit; font-size: 14.5px; border-radius: 14px; padding: 13px 15px; outline: none;
     }
-    textarea:focus, input:focus, select:focus {
-      border-color: var(--amber);
-      box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.16);
-    }
-    textarea { resize: vertical; min-height: 88px; line-height: 1.5; }
+    textarea:focus, input:focus, select:focus { border-color: var(--amber); box-shadow: 0 0 0 3px rgba(245,158,11,0.16); }
+    textarea { resize: vertical; min-height: 82px; line-height: 1.5; }
 
-    /* Quick Idea Chips */
-    .chips {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-      margin: 12px 0 22px;
-    }
+    .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 20px; }
     .chip {
-      background: rgba(255, 255, 255, 0.04);
-      border: 1px solid var(--border);
-      color: #cbd5e1;
-      font-size: 12px;
-      font-weight: 500;
-      padding: 7px 12px;
-      border-radius: 999px;
-      cursor: pointer;
-      transition: 0.18s;
+      background: rgba(255,255,255,0.04); border: 1px solid var(--border); color: #cbd5e1;
+      font-size: 12px; font-weight: 500; padding: 7px 12px; border-radius: 999px; cursor: pointer;
     }
-    .chip:hover {
-      background: rgba(245, 158, 11, 0.14);
-      border-color: rgba(245, 158, 11, 0.45);
-      color: #fef3c7;
-    }
+    .chip:hover { background: rgba(245,158,11,0.14); border-color: rgba(245,158,11,0.45); color: #fef3c7; }
 
-    /* Visual Format Picker */
-    .format-grid {
-      display: grid;
-      grid-template-columns: repeat(5, 1fr);
-      gap: 8px;
-      margin-bottom: 22px;
-    }
-    @media (max-width: 640px) {
-      .format-grid { grid-template-columns: repeat(2, 1fr); }
-    }
+    .format-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-bottom: 18px; }
+    @media (max-width: 640px) { .format-grid { grid-template-columns: repeat(2, 1fr); } }
     .fmt-card {
-      background: #0b0e17;
-      border: 1px solid var(--border);
-      border-radius: 14px;
-      padding: 12px 8px;
-      text-align: center;
-      cursor: pointer;
-      transition: 0.18s;
+      background: #0b0e17; border: 1px solid var(--border); border-radius: 14px;
+      padding: 11px 6px; text-align: center; cursor: pointer;
     }
-    .fmt-card .ico { font-size: 20px; display: block; margin-bottom: 4px; }
-    .fmt-card .ttl { font-size: 12px; font-weight: 700; color: var(--text); }
-    .fmt-card:hover { border-color: var(--border-strong); }
-    .fmt-card.active {
-      background: rgba(245, 158, 11, 0.14);
-      border-color: var(--amber);
-      box-shadow: 0 0 0 1px var(--amber);
-    }
+    .fmt-card .ico { font-size: 19px; display: block; margin-bottom: 4px; }
+    .fmt-card .ttl { font-size: 12px; font-weight: 700; }
+    .fmt-card.active { background: rgba(245,158,11,0.14); border-color: var(--amber); }
 
-    /* Row of pills */
-    .row-2 {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 14px;
-      margin-bottom: 20px;
-    }
+    .row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 18px; }
     @media (max-width: 600px) { .row-2 { grid-template-columns: 1fr; } }
 
-    .pill-group {
-      display: flex;
-      gap: 6px;
-      background: #0b0e17;
-      padding: 5px;
-      border-radius: 13px;
-      border: 1px solid var(--border);
-    }
+    .pill-group { display: flex; gap: 6px; background: #0b0e17; padding: 5px; border-radius: 13px; border: 1px solid var(--border); }
     .pill-btn {
-      flex: 1;
-      border: none;
-      background: transparent;
-      color: var(--muted);
-      font-family: inherit;
-      font-size: 13px;
-      font-weight: 600;
-      padding: 9px 8px;
-      border-radius: 9px;
-      cursor: pointer;
-      transition: 0.15s;
+      flex: 1; border: none; background: transparent; color: var(--muted);
+      font-family: inherit; font-size: 12.5px; font-weight: 600; padding: 9px 6px; border-radius: 9px; cursor: pointer;
     }
     .pill-btn.active { background: var(--panel-2); color: var(--text); }
 
-    /* Inline First-Time API Key Banner */
     .key-banner {
-      background: rgba(245, 158, 11, 0.08);
-      border: 1px solid rgba(245, 158, 11, 0.28);
-      border-radius: 14px;
-      padding: 14px;
-      margin-bottom: 18px;
+      background: rgba(56, 189, 248, 0.08); border: 1px solid rgba(56, 189, 248, 0.28);
+      border-radius: 14px; padding: 13px; margin-bottom: 16px;
     }
-    .key-banner-top {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-bottom: 8px;
-      font-size: 12px;
-      font-weight: 600;
-      color: #fcd34d;
-    }
-    .key-banner a { color: #fbbf24; text-decoration: underline; }
+    .key-banner-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; font-size: 12px; font-weight: 600; color: #7dd3fc; }
+    .key-banner a { color: #38bdf8; text-decoration: underline; }
 
-    /* Primary CTA */
+    .cta-row { display: grid; grid-template-columns: 1.4fr 1fr; gap: 10px; }
+    @media (max-width: 600px) { .cta-row { grid-template-columns: 1fr; } }
     .cta-btn {
-      width: 100%;
-      border: none;
-      border-radius: 16px;
-      padding: 17px 24px;
-      font-family: inherit;
-      font-size: 16px;
-      font-weight: 800;
-      color: #0b0e17;
-      background: linear-gradient(135deg, #fbbf24, #f97316);
-      cursor: pointer;
-      box-shadow: 0 12px 30px rgba(245, 158, 11, 0.30);
-      transition: transform 0.15s, box-shadow 0.15s, opacity 0.15s;
+      width: 100%; border: none; border-radius: 15px; padding: 15px 18px; font-family: inherit;
+      font-size: 14.5px; font-weight: 800; color: #0b0e17;
+      background: linear-gradient(135deg, #fbbf24, #f97316); cursor: pointer;
+      box-shadow: 0 10px 26px rgba(245, 158, 11, 0.28);
     }
-    .cta-btn:hover { transform: translateY(-1px); box-shadow: 0 16px 36px rgba(245, 158, 11, 0.42); }
-    .cta-btn:disabled { opacity: 0.55; cursor: not-allowed; transform: none; }
+    .cta-btn.secondary {
+      background: #171c2d; color: #e2e8f0; border: 1px solid var(--border-strong); box-shadow: none;
+    }
+    .cta-btn.secondary:hover { border-color: var(--cyan); color: #fff; }
+    .cta-btn:disabled { opacity: 0.55; cursor: not-allowed; }
 
-    /* Preset Cards */
-    .preset-grid {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 14px;
-    }
+    .preset-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
     @media (max-width: 640px) { .preset-grid { grid-template-columns: 1fr; } }
     .preset-card {
-      background: #0b0e17;
-      border: 1px solid var(--border);
-      border-radius: 18px;
-      padding: 18px;
-      display: flex;
-      flex-direction: column;
-      justify-content: space-between;
-      gap: 14px;
-      transition: 0.2s;
+      background: #0b0e17; border: 1px solid var(--border); border-radius: 18px; padding: 16px;
+      display: flex; flex-direction: column; justify-content: space-between; gap: 12px;
     }
-    .preset-card:hover { border-color: var(--amber); transform: translateY(-2px); }
+    .preset-card:hover { border-color: var(--amber); }
     .preset-head { display: flex; justify-content: space-between; align-items: center; }
-    .preset-emoji { font-size: 26px; }
-    .preset-badge {
-      font-size: 11px;
-      font-weight: 700;
-      padding: 4px 10px;
-      border-radius: 999px;
-      background: rgba(255, 255, 255, 0.08);
-      color: #e2e8f0;
-    }
-    .preset-card h3 { font-size: 15px; font-weight: 700; margin-top: 6px; }
-    .preset-card p { font-size: 12.5px; color: var(--muted); line-height: 1.45; margin-top: 4px; }
+    .preset-emoji { font-size: 24px; }
+    .preset-badge { font-size: 11px; font-weight: 700; padding: 4px 10px; border-radius: 999px; background: rgba(255,255,255,0.08); }
+    .preset-card h3 { font-size: 14.5px; font-weight: 700; margin-top: 6px; }
+    .preset-card p { font-size: 12px; color: var(--muted); line-height: 1.45; margin-top: 4px; }
+    .preset-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
     .preset-run {
-      border: none;
-      border-radius: 11px;
-      padding: 11px;
-      font-family: inherit;
-      font-size: 13px;
-      font-weight: 700;
-      color: #0b0e17;
-      background: linear-gradient(135deg, #fbbf24, #f59e0b);
-      cursor: pointer;
+      border: none; border-radius: 10px; padding: 10px 8px; font-family: inherit;
+      font-size: 12px; font-weight: 700; color: #0b0e17; background: linear-gradient(135deg, #fbbf24, #f59e0b); cursor: pointer;
     }
+    .preset-run.kit { background: var(--panel-2); color: #e2e8f0; border: 1px solid var(--border-strong); }
 
-    /* Manual Scene Rows */
-    .scene-box {
-      background: #0b0e17;
-      border: 1px solid var(--border);
-      border-radius: 14px;
-      padding: 14px;
-      margin-bottom: 12px;
-    }
+    .scene-box { background: #0b0e17; border: 1px solid var(--border); border-radius: 14px; padding: 13px; margin-bottom: 10px; }
     .scene-box-head { font-size: 12px; font-weight: 700; color: var(--amber); margin-bottom: 8px; }
     .scene-inputs { display: grid; grid-template-columns: 1.5fr 1fr 0.6fr; gap: 8px; }
     @media (max-width: 680px) { .scene-inputs { grid-template-columns: 1fr; } }
     .scene-inputs input { font-size: 13px; padding: 10px 12px; }
 
-    /* Right Column: Sleek 9:16 Phone Mockup */
-    .preview-wrap {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 16px;
-    }
+    /* Right Column: Phone Preview + Production Kit Downloads */
+    .preview-wrap { display: flex; flex-direction: column; align-items: center; gap: 14px; }
     .phone-frame {
-      width: 100%;
-      max-width: 330px;
-      aspect-ratio: 9 / 16;
-      background: #05070c;
-      border-radius: 34px;
-      border: 6px solid #1e2538;
-      box-shadow: 0 30px 70px rgba(0, 0, 0, 0.65), inset 0 0 0 1px rgba(255, 255, 255, 0.08);
-      overflow: hidden;
-      position: relative;
-      display: flex;
-      align-items: center;
-      justify-content: center;
+      width: 100%; max-width: 330px; aspect-ratio: 9 / 16; background: #05070c;
+      border-radius: 34px; border: 6px solid #1e2538; box-shadow: 0 30px 70px rgba(0,0,0,0.65);
+      overflow: hidden; position: relative; display: flex; align-items: center; justify-content: center;
     }
-    .phone-notch {
-      position: absolute;
-      top: 10px;
-      left: 50%;
-      transform: translateX(-50%);
-      width: 84px;
-      height: 20px;
-      background: #000;
-      border-radius: 999px;
-      z-index: 10;
+    .phone-notch { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); width: 82px; height: 18px; background: #000; border-radius: 999px; z-index: 10; }
+    .phone-idle, .phone-loading { text-align: center; padding: 28px 22px; width: 100%; }
+    .big-ico {
+      width: 62px; height: 62px; margin: 0 auto 14px; border-radius: 20px;
+      background: rgba(245,158,11,0.12); border: 1px solid rgba(245,158,11,0.3);
+      display: grid; place-items: center; font-size: 26px;
     }
-    .phone-idle, .phone-loading {
-      text-align: center;
-      padding: 32px 24px;
-      width: 100%;
-    }
-    .phone-idle .big-ico {
-      width: 64px;
-      height: 64px;
-      margin: 0 auto 16px;
-      border-radius: 20px;
-      background: rgba(245, 158, 11, 0.12);
-      border: 1px solid rgba(245, 158, 11, 0.3);
-      display: grid;
-      place-items: center;
-      font-size: 28px;
-    }
-    .phone-idle h3 { font-size: 16px; font-weight: 700; margin-bottom: 8px; }
-    .phone-idle p { font-size: 13px; color: var(--muted); line-height: 1.5; }
+    .phone-idle h3 { font-size: 15.5px; font-weight: 700; margin-bottom: 8px; }
+    .phone-idle p { font-size: 12.5px; color: var(--muted); line-height: 1.5; }
+    .phone-video { width: 100%; height: 100%; object-fit: cover; display: none; background: #000; }
 
-    .phone-video {
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
-      display: none;
-      background: #000;
-    }
-
-    /* Progress Bar & Steps */
     .progress-pct {
-      font-size: 42px;
-      font-weight: 800;
-      background: linear-gradient(135deg, #fbbf24, #f97316);
-      -webkit-background-clip: text;
-      -webkit-text-fill-color: transparent;
+      font-size: 40px; font-weight: 800;
+      background: linear-gradient(135deg, #fbbf24, #f97316); -webkit-background-clip: text; -webkit-text-fill-color: transparent;
       margin-bottom: 10px;
     }
-    .progress-track {
-      width: 100%;
-      height: 8px;
-      background: rgba(255, 255, 255, 0.08);
-      border-radius: 999px;
-      overflow: hidden;
-      margin-bottom: 14px;
-    }
-    .progress-fill {
-      height: 100%;
-      width: 0%;
-      background: linear-gradient(90deg, #fbbf24, #f97316);
-      transition: width 0.4s ease;
-    }
-    .progress-msg { font-size: 13px; color: #e2e8f0; font-weight: 500; min-height: 36px; }
-    .steps-list {
-      margin-top: 20px;
-      text-align: left;
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-    }
-    .step-item {
-      font-size: 12.5px;
-      color: var(--muted);
-      display: flex;
-      align-items: center;
-      gap: 10px;
-    }
+    .progress-track { width: 100%; height: 8px; background: rgba(255,255,255,0.08); border-radius: 999px; overflow: hidden; margin-bottom: 12px; }
+    .progress-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #fbbf24, #f97316); transition: width 0.4s; }
+    .progress-msg { font-size: 12.5px; color: #e2e8f0; min-height: 36px; }
+    .steps-list { margin-top: 16px; text-align: left; display: flex; flex-direction: column; gap: 9px; }
+    .step-item { font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 9px; }
     .step-item.active { color: #fbbf24; font-weight: 600; }
     .step-item.done { color: #34d399; }
 
-    .download-actions {
-      width: 100%;
-      max-width: 330px;
-      display: none;
-      gap: 10px;
-    }
+    .download-stack { width: 100%; max-width: 330px; display: none; flex-direction: column; gap: 8px; }
     .dl-btn {
-      flex: 1;
-      text-align: center;
-      text-decoration: none;
-      background: linear-gradient(135deg, #10b981, #059669);
-      color: #fff;
-      font-weight: 700;
-      font-size: 14px;
-      padding: 14px 16px;
-      border-radius: 14px;
-      box-shadow: 0 10px 24px rgba(16, 185, 129, 0.3);
+      text-align: center; text-decoration: none; background: linear-gradient(135deg, #10b981, #059669);
+      color: #fff; font-weight: 700; font-size: 13.5px; padding: 13px 14px; border-radius: 13px;
     }
+    .kit-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .kit-btn {
+      text-align: center; text-decoration: none; background: var(--panel); color: #e2e8f0;
+      border: 1px solid var(--border-strong); font-weight: 600; font-size: 12.5px; padding: 11px 10px; border-radius: 12px; cursor: pointer;
+    }
+    .kit-btn:hover { border-color: var(--cyan); color: #fff; }
+
+    .prompts-card {
+      width: 100%; max-width: 330px; display: none; background: var(--panel);
+      border: 1px solid var(--border-strong); border-radius: 16px; padding: 14px;
+    }
+    .prompts-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; font-size: 12px; font-weight: 700; color: var(--cyan); }
+    .prompt-item { background: #0b0e17; border-radius: 10px; padding: 9px 10px; margin-bottom: 8px; font-size: 11.5px; line-height: 1.45; color: #cbd5e1; }
+    .prompt-item b { color: #fbbf24; display: block; margin-bottom: 2px; }
+
     .err-box {
-      display: none;
-      width: 100%;
-      max-width: 330px;
-      background: rgba(239, 68, 68, 0.12);
-      border: 1px solid rgba(239, 68, 68, 0.35);
-      color: #fca5a5;
-      font-size: 13px;
-      padding: 12px 14px;
-      border-radius: 14px;
-      line-height: 1.45;
+      display: none; width: 100%; max-width: 330px; background: rgba(239,68,68,0.12);
+      border: 1px solid rgba(239,68,68,0.35); color: #fca5a5; font-size: 12.5px; padding: 12px; border-radius: 13px;
     }
 
-    /* Settings Modal */
     .modal-backdrop {
-      position: fixed;
-      inset: 0;
-      background: rgba(0, 0, 0, 0.72);
-      backdrop-filter: blur(6px);
-      display: none;
-      align-items: center;
-      justify-content: center;
-      z-index: 100;
-      padding: 20px;
+      position: fixed; inset: 0; background: rgba(0,0,0,0.72); backdrop-filter: blur(6px);
+      display: none; align-items: center; justify-content: center; z-index: 100; padding: 20px;
     }
     .modal-backdrop.open { display: flex; }
-    .modal {
-      width: 100%;
-      max-width: 500px;
-      background: var(--panel);
-      border: 1px solid var(--border-strong);
-      border-radius: 22px;
-      padding: 26px;
-      max-height: 90vh;
-      overflow-y: auto;
-    }
-    .modal-head {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-bottom: 20px;
-    }
-    .modal-head h2 { font-size: 18px; font-weight: 800; }
-    .close-btn {
-      background: rgba(255,255,255,0.08);
-      border: none;
-      color: #fff;
-      width: 34px;
-      height: 34px;
-      border-radius: 10px;
-      cursor: pointer;
-      font-size: 16px;
-    }
-    .field-gap { margin-bottom: 16px; }
+    .modal { width: 100%; max-width: 520px; background: var(--panel); border: 1px solid var(--border-strong); border-radius: 22px; padding: 24px; max-height: 90vh; overflow-y: auto; }
+    .modal-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 18px; }
+    .modal-head h2 { font-size: 17px; font-weight: 800; }
+    .close-btn { background: rgba(255,255,255,0.08); border: none; color: #fff; width: 32px; height: 32px; border-radius: 9px; cursor: pointer; }
+    .field-gap { margin-bottom: 14px; }
     .color-dots { display: flex; gap: 10px; }
-    .c-dot {
-      width: 34px;
-      height: 34px;
-      border-radius: 50%;
-      cursor: pointer;
-      border: 3px solid transparent;
-    }
+    .c-dot { width: 32px; height: 32px; border-radius: 50%; cursor: pointer; border: 3px solid transparent; }
     .c-dot.active { border-color: #fff; transform: scale(1.1); }
-    .upload-row {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-      background: #0b0e17;
-      border: 1px dashed var(--border-strong);
-      border-radius: 12px;
-      padding: 10px 14px;
-      font-size: 12.5px;
-      color: var(--muted);
-    }
+    .upload-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; background: #0b0e17; border: 1px dashed var(--border-strong); border-radius: 12px; padding: 10px 12px; font-size: 12px; color: var(--muted); }
   </style>
 </head>
 <body>
@@ -569,18 +245,15 @@
   <header>
     <div class="brand">
       <div class="brand-logo">🎬</div>
-      <div>
-        <h1>Viral Shorts Studio <span>ONLINE</span></h1>
-      </div>
+      <div><h1>Viral Shorts Studio <span>HD v5</span></h1></div>
     </div>
     <button class="settings-btn" onclick="openSettings()">
       <span class="key-dot" id="keyDot"></span>
-      ⚙️ Ayarlar & Ses
+      ⚙️ Ayarlar & API
     </button>
   </header>
 
   <main>
-    <!-- LEFT: ULTRA-SIMPLE STUDIO CONTROLS -->
     <section class="card">
       <div class="tabs">
         <button class="tab-btn active" onclick="switchTab('ai', this)">✨ Konu Yaz (AI)</button>
@@ -588,21 +261,29 @@
         <button class="tab-btn" onclick="switchTab('manual', this)">✍️ Kendi Metnin</button>
       </div>
 
+      <!-- PIXABAY HD VIDEO QUICK BANNER (shown until user saves key once) -->
+      <div class="key-banner" id="pixabayBanner">
+        <div class="key-banner-top">
+          <span>🎥 Gerçek HD Videolar için ücretsiz Pixabay API Anahtarı (anında verilir)</span>
+          <a href="https://pixabay.com/api/docs/" target="_blank">Ücretsiz al →</a>
+        </div>
+        <input type="password" id="inlinePixabayKey" placeholder="Pixabay API anahtarını buraya yapıştır (otomatik kaydedilir)" oninput="syncPixabay(this.value)" />
+      </div>
+
       <!-- TAB 1: AI TOPIC -->
       <div id="pane-ai" class="tab-pane active">
         <label class="field-lbl">Ne hakkında video yapalım?</label>
-        <textarea id="topicInput" placeholder="Sadece konunu yaz... Örn: Süveyş Kanalı'nı kilitleyen gemi, Top 5 fastest supercars, NVIDIA vs Apple, Agüero 93:20..."></textarea>
+        <textarea id="topicInput" placeholder="Konunu yaz... Örn: Süveyş Kanalı'nı kilitleyen gemi, Top 5 fastest supercars, Japonya quiz..."></textarea>
 
         <div class="chips">
           <button class="chip" onclick="fillIdea('How one container ship blocked 12% of world trade in Suez Canal', 'story', 'en')">🚢 Süveyş Krizi</button>
-          <button class="chip" onclick="fillIdea('Agüero 93:20 goal — Balotelli only assist', 'story', 'en')">⚽ Agüero 93:20</button>
           <button class="chip" onclick="fillIdea('NVIDIA vs Apple 3 trillion dollar battle', 'versus', 'en')">⚔️ NVIDIA vs Apple</button>
           <button class="chip" onclick="fillIdea('Top 5 Fastest Supercars in the World', 'ranking', 'en')">🏎️ En Hızlı 5 Araba</button>
-          <button class="chip" onclick="fillIdea('İstanbul 2005 Şampiyonlar Ligi Finali mucizesi', 'story', 'tr')">🇹🇷 İstanbul 2005</button>
+          <button class="chip" onclick="fillIdea('Bu ülkeyi 4 ipucundan tanı: İtalya', 'quiz', 'tr')">🇹🇷 İtalya Quiz</button>
         </div>
 
         <label class="field-lbl">Video Formatı</label>
-        <div class="format-grid" id="formatGrid">
+        <div class="format-grid">
           <div class="fmt-card active" data-mode="auto" onclick="pickMode('auto', this)"><span class="ico">✨</span><span class="ttl">Otomatik</span></div>
           <div class="fmt-card" data-mode="story" onclick="pickMode('story', this)"><span class="ico">📽️</span><span class="ttl">Hikaye</span></div>
           <div class="fmt-card" data-mode="ranking" onclick="pickMode('ranking', this)"><span class="ico">🏆</span><span class="ttl">Top 5</span></div>
@@ -628,55 +309,48 @@
           </div>
         </div>
 
-        <div class="key-banner" id="inlineKeyBanner">
-          <div class="key-banner-top">
-            <span>🔑 İlk kullanım: Ücretsiz Gemini API Anahtarını bir kere yapıştır</span>
-            <a href="https://aistudio.google.com/apikey" target="_blank">Ücretsiz al →</a>
-          </div>
-          <input type="password" id="inlineGeminiKey" placeholder="AIza... (Tarayıcına otomatik kaydedilir)" oninput="syncKey(this.value)" />
+        <div class="cta-row">
+          <button class="cta-btn" id="btnAuto" onclick="generateAuto('video')">🎬 HD Video Oluştur (MP4)</button>
+          <button class="cta-btn secondary" id="btnAutoKit" onclick="generateAuto('kit')">⚡ Sadece Ses + SRT (CapCut)</button>
         </div>
-
-        <button class="cta-btn" id="btnAuto" onclick="generateAuto()">✨ Videoyu Oluştur (1080×1920)</button>
       </div>
 
-      <!-- TAB 2: ZERO-API-KEY PRESETS -->
+      <!-- TAB 2: ZERO-GEMINI-KEY PRESETS -->
       <div id="pane-presets" class="tab-pane">
-        <p style="font-size:13.5px; color:var(--muted); margin-bottom:18px;">
-          API anahtarı gerekmeden tek tıkla 1080×1920 MP4 test videosu oluştur:
+        <p style="font-size:13px; color:var(--muted); margin-bottom:16px;">
+          Gemini anahtarı gerekmeden tek tıkla <b>HD Video</b> veya <b>CapCut Prodüksiyon Kiti (MP3 + SRT)</b> üret:
         </p>
         <div class="preset-grid" id="presetGrid"></div>
       </div>
 
-      <!-- TAB 3: NO-CODE MANUAL -->
+      <!-- TAB 3: MANUAL NO-CODE -->
       <div id="pane-manual" class="tab-pane">
         <div class="row-2">
           <div>
             <label class="field-lbl">Üst Başlık</label>
-            <input type="text" id="mTitle" placeholder="Örn: TITANIC'S HIDDEN SECRET" />
+            <input type="text" id="mTitle" placeholder="Örn: DÜNYANIN EN DERİN NOKTASI" />
           </div>
           <div>
-            <label class="field-lbl">Kategori & Opsiyonel Logo</label>
-            <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
-              <input type="text" id="mCat" value="TRUE STORY" placeholder="Kategori" />
-              <input type="text" id="mLogo" placeholder="Logo (Apple, Ferrari...)" />
-            </div>
+            <label class="field-lbl">Kategori Etiketi</label>
+            <input type="text" id="mCat" value="BİLİM • HİKAYE" />
           </div>
         </div>
-
         <div id="manualScenes"></div>
-        <button class="cta-btn" id="btnManual" onclick="generateManual()">✍️ Kendi Videomu Oluştur</button>
+        <div class="cta-row">
+          <button class="cta-btn" id="btnManual" onclick="generateManual('video')">🎬 HD Video Oluştur</button>
+          <button class="cta-btn secondary" id="btnManualKit" onclick="generateManual('kit')">⚡ Sadece Ses + SRT</button>
+        </div>
       </div>
     </section>
 
-    <!-- RIGHT: 9:16 PHONE PREVIEW -->
+    <!-- RIGHT: 9:16 PREVIEW + PRODUCTION KIT -->
     <section class="preview-wrap">
       <div class="phone-frame">
         <div class="phone-notch"></div>
-
         <div class="phone-idle" id="phoneIdle">
           <div class="big-ico">📱</div>
-          <h3>1080×1920 Stüdyo Önizleme</h3>
-          <p>Sol taraftan konunu yazıp butona bastığında gerçek görseller, seslendirme ve dinamik altyazıyla videon burada açılacak.</p>
+          <h3>HD Stüdyo Önizleme</h3>
+          <p>Gerçek HD hareketli videolar, minimal yayın grafikleri ve taşmayan dinamik altyazılar burada hazırlanır. Her videoyla birlikte CapCut için <b>MP3 + SRT</b> de çıkar.</p>
         </div>
 
         <div class="phone-loading" id="phoneLoading" style="display:none;">
@@ -685,33 +359,51 @@
           <div class="progress-msg" id="progMsg">Başlatılıyor...</div>
           <div class="steps-list">
             <div class="step-item" id="st1"><span>○</span> 1. Senaryo & Zamanlama</div>
-            <div class="step-item" id="st2"><span>○</span> 2. Gerçek Görseller & Klipler</div>
-            <div class="step-item" id="st3"><span>○</span> 3. Seslendirme & Dinamik Altyazı</div>
-            <div class="step-item" id="st4"><span>○</span> 4. 60 FPS Final MP4</div>
+            <div class="step-item" id="st2"><span>○</span> 2. HD Stok Video & Seslendirme</div>
+            <div class="step-item" id="st3"><span>○</span> 3. Dinamik Altyazı (ASS + SRT)</div>
+            <div class="step-item" id="st4"><span>○</span> 4. Final Çıktılar</div>
           </div>
         </div>
 
         <video id="phoneVideo" class="phone-video" controls playsinline></video>
       </div>
 
-      <div class="download-actions" id="downloadActions">
-        <a id="dlLink" class="dl-btn" href="#" download>⬇️ MP4 İndir (1080×1920)</a>
+      <div class="download-stack" id="downloadStack">
+        <a id="dlVideo" class="dl-btn" href="#" download>⬇️ HD Video İndir (MP4)</a>
+        <div class="kit-row">
+          <a id="dlAudio" class="kit-btn" href="#" download>🎙️ Temiz Ses (MP3)</a>
+          <a id="dlSrt" class="kit-btn" href="#" download>💬 Altyazı (SRT)</a>
+        </div>
       </div>
+
+      <div class="prompts-card" id="promptsCard">
+        <div class="prompts-head">
+          <span>🎬 CapCut / AI Video Sahne Promptları</span>
+          <button class="kit-btn" style="padding:4px 9px; font-size:11px;" onclick="copyAllPrompts()">Tümünü Kopyala</button>
+        </div>
+        <div id="promptsList"></div>
+      </div>
+
       <div class="err-box" id="errBox"></div>
     </section>
   </main>
 
-  <!-- CLEAN SETTINGS MODAL -->
+  <!-- SETTINGS MODAL -->
   <div class="modal-backdrop" id="settingsModal" onclick="if(event.target===this) closeSettings()">
     <div class="modal">
       <div class="modal-head">
-        <h2>⚙️ Stüdyo Ayarları</h2>
+        <h2>⚙️ Stüdyo Ayarları & API</h2>
         <button class="close-btn" onclick="closeSettings()">✕</button>
       </div>
 
       <div class="field-gap">
-        <label class="field-lbl">Gemini API Anahtarı (Otomatik Kaydedilir)</label>
-        <input type="password" id="modalGeminiKey" placeholder="AIza..." oninput="syncKey(this.value)" />
+        <label class="field-lbl">Pixabay API Anahtarı (Ücretsiz HD Videolar — pixabay.com/api/docs)</label>
+        <input type="password" id="modalPixabayKey" placeholder="Pixabay API key..." oninput="syncPixabay(this.value)" />
+      </div>
+
+      <div class="field-gap">
+        <label class="field-lbl">Gemini API Anahtarı (AIza... veya AQ... destekli)</label>
+        <input type="password" id="modalGeminiKey" placeholder="AIza... veya AQ..." oninput="syncGemini(this.value)" />
       </div>
 
       <div class="field-gap">
@@ -730,31 +422,31 @@
       <div class="field-gap">
         <label class="field-lbl">Altyazı Vurgu Rengi</label>
         <div class="color-dots">
-          <div class="c-dot active" data-c="gold" style="background:#ffd400" onclick="pickColor('gold', this)" title="Altın"></div>
-          <div class="c-dot" data-c="mint" style="background:#00f5a0" onclick="pickColor('mint', this)" title="Neon Yeşil"></div>
-          <div class="c-dot" data-c="cyan" style="background:#38bdf8" onclick="pickColor('cyan', this)" title="Elektrik Mavi"></div>
-          <div class="c-dot" data-c="red" style="background:#ef4444" onclick="pickColor('red', this)" title="Kırmızı"></div>
+          <div class="c-dot active" style="background:#ffd000" onclick="pickColor('gold', this)"></div>
+          <div class="c-dot" style="background:#10eba0" onclick="pickColor('mint', this)"></div>
+          <div class="c-dot" style="background:#38bdf8" onclick="pickColor('cyan', this)"></div>
+          <div class="c-dot" style="background:#ef4444" onclick="pickColor('red', this)"></div>
         </div>
       </div>
 
       <div class="field-gap">
         <label class="field-lbl">Opsiyonel: ElevenLabs API Anahtarı</label>
-        <input type="password" id="elevenKey" placeholder="Boş bırakırsan ücretsiz Edge-TTS kullanılır" oninput="savePrefs()" />
+        <input type="password" id="elevenKey" placeholder="Boşsa ücretsiz Edge-TTS kullanılır" oninput="savePrefs()" />
       </div>
 
       <div class="field-gap">
-        <label class="field-lbl">Opsiyonel: Kendi Müziğini Yükle (MP3/WAV)</label>
+        <label class="field-lbl">Opsiyonel: Kendi Müziğin (MP3/WAV)</label>
         <div class="upload-row">
-          <span id="musicStatus">Varsayılan stüdyo müziği aktif</span>
-          <input type="file" accept=".mp3,.wav,.m4a" onchange="uploadAsset(this, 'music')" style="width:170px; font-size:11px; padding:6px;" />
+          <span id="musicStatus">Varsayılan stüdyo müziği</span>
+          <input type="file" accept=".mp3,.wav,.m4a" onchange="uploadAsset(this, 'music')" style="width:165px; font-size:11px; padding:6px;" />
         </div>
       </div>
 
       <div class="field-gap">
-        <label class="field-lbl">Opsiyonel: Kendi Video Klibini Yükle (MP4/MOV)</label>
+        <label class="field-lbl">Opsiyonel: Kendi Video Klibin (MP4/MOV)</label>
         <div class="upload-row">
-          <span id="clipStatus">Otomatik gerçek klip/fotoğraf aktif</span>
-          <input type="file" accept=".mp4,.mov" onchange="uploadAsset(this, 'clip')" style="width:170px; font-size:11px; padding:6px;" />
+          <span id="clipStatus">Otomatik Pixabay HD Video</span>
+          <input type="file" accept=".mp4,.mov" onchange="uploadAsset(this, 'clip')" style="width:165px; font-size:11px; padding:6px;" />
         </div>
       </div>
 
@@ -764,50 +456,46 @@
 
   <script>
     const state = {
-      mode: 'auto',
-      lang: 'en',
-      music: 'energetic',
-      color: 'gold',
+      mode: 'auto', lang: 'en', music: 'energetic', color: 'gold',
       geminiKey: localStorage.getItem('vss_gemini_key') || '',
+      pixabayKey: localStorage.getItem('vss_pixabay_key') || '',
       voice: localStorage.getItem('vss_voice') || 'auto',
       elevenKey: localStorage.getItem('vss_eleven_key') || '',
-      customMusicId: '',
-      customClipId: '',
-      hasServerKey: false,
+      customMusicId: '', customClipId: '',
+      hasServerPixabay: false,
+      lastPrompts: [],
       pollTimer: null,
     };
 
-    // Init UI
     async function init() {
       document.getElementById('modalGeminiKey').value = state.geminiKey;
-      document.getElementById('inlineGeminiKey').value = state.geminiKey;
+      document.getElementById('modalPixabayKey').value = state.pixabayKey;
+      document.getElementById('inlinePixabayKey').value = state.pixabayKey;
       document.getElementById('voiceSelect').value = state.voice;
       document.getElementById('elevenKey').value = state.elevenKey;
 
-      // Build 4 clean manual scene rows
-      const mWrap = document.getElementById('manualScenes');
       const placeholders = [
-        ['1. Sahne (Kanca — İlk 3 sn)', 'Örn: In 1912, one tiny key changed history...', 'Titanic ship ocean'],
-        ['2. Sahne (Gelişme)', 'Olayın kritik detayı...', 'Iceberg north atlantic'],
-        ['3. Sahne (Kırılma Anı)', 'Şaşırtıcı dönüm noktası...', 'Titanic binoculars lookout'],
-        ['4. Sahne (Final & Yorum Sorusu)', 'Sonuç + izleyiciye soru...', 'Ocean sunset cinematic'],
+        ['1. Sahne (Kanca)', 'İlk 3 saniyede dikkat çeken cümle...', 'ocean deep water'],
+        ['2. Sahne (Gelişme)', 'Olayın kritik detayı...', 'submarine underwater'],
+        ['3. Sahne (Kırılma Anı)', 'Şaşırtıcı bilgi...', 'dark ocean waves'],
+        ['4. Sahne (Final)', 'Sonuç + yorum sorusu...', 'sunset sea aerial'],
       ];
-      mWrap.innerHTML = placeholders.map((p, i) => `
+      document.getElementById('manualScenes').innerHTML = placeholders.map((p, i) => `
         <div class="scene-box">
           <div class="scene-box-head">${p[0]}</div>
           <div class="scene-inputs">
             <input type="text" id="ms_txt_${i}" placeholder="${p[1]}" />
-            <input type="text" id="ms_vis_${i}" placeholder="Görsel / YouTube linki (${p[2]})" />
-            <input type="text" id="ms_bdg_${i}" placeholder="Rozet (opsiyonel)" />
+            <input type="text" id="ms_vis_${i}" placeholder="İngilizce video araması (${p[2]})" />
+            <input type="text" id="ms_bdg_${i}" placeholder="Rozet" />
           </div>
         </div>
       `).join('');
 
       try {
         const h = await (await fetch('/api/health')).json();
-        state.hasServerKey = !!h.has_server_gemini_key;
+        state.hasServerPixabay = !!h.has_server_pixabay_key;
       } catch {}
-      updateKeyIndicator();
+      updateIndicators();
 
       try {
         const presets = await (await fetch('/api/presets')).json();
@@ -821,26 +509,32 @@
               <h3>${p.title}</h3>
               <p>${p.desc}</p>
             </div>
-            <button class="preset-run" onclick="generatePreset('${p.id}')">⚡ Hemen Üret</button>
+            <div class="preset-btns">
+              <button class="preset-run" onclick="generatePreset('${p.id}', 'video')">🎬 HD Video</button>
+              <button class="preset-run kit" onclick="generatePreset('${p.id}', 'kit')">⚡ Ses+SRT</button>
+            </div>
           </div>
         `).join('');
       } catch {}
     }
 
-    function updateKeyIndicator() {
-      const ok = !!(state.geminiKey.trim() || state.hasServerKey);
-      document.getElementById('keyDot').classList.toggle('ok', ok);
-      document.getElementById('inlineKeyBanner').style.display = ok ? 'none' : 'block';
+    function updateIndicators() {
+      const hasPxb = !!(state.pixabayKey.trim() || state.hasServerPixabay);
+      document.getElementById('pixabayBanner').style.display = hasPxb ? 'none' : 'block';
+      document.getElementById('keyDot').classList.toggle('ok', hasPxb);
     }
 
-    function syncKey(val) {
+    function syncPixabay(val) {
+      state.pixabayKey = val.trim();
+      localStorage.setItem('vss_pixabay_key', state.pixabayKey);
+      document.getElementById('modalPixabayKey').value = state.pixabayKey;
+      document.getElementById('inlinePixabayKey').value = state.pixabayKey;
+      updateIndicators();
+    }
+    function syncGemini(val) {
       state.geminiKey = val.trim();
       localStorage.setItem('vss_gemini_key', state.geminiKey);
-      document.getElementById('modalGeminiKey').value = state.geminiKey;
-      document.getElementById('inlineGeminiKey').value = state.geminiKey;
-      updateKeyIndicator();
     }
-
     function savePrefs() {
       state.voice = document.getElementById('voiceSelect').value;
       state.elevenKey = document.getElementById('elevenKey').value.trim();
@@ -854,33 +548,28 @@
       btn.classList.add('active');
       document.getElementById('pane-' + id).classList.add('active');
     }
-
     function pickMode(mode, el) {
       state.mode = mode;
       document.querySelectorAll('.fmt-card').forEach(c => c.classList.remove('active'));
       el.classList.add('active');
     }
-
     function pickPill(kind, val, el) {
       state[kind] = val;
       el.parentElement.querySelectorAll('.pill-btn').forEach(b => b.classList.remove('active'));
       el.classList.add('active');
     }
-
     function pickColor(c, el) {
       state.color = c;
       document.querySelectorAll('.c-dot').forEach(d => d.classList.remove('active'));
       el.classList.add('active');
     }
-
     function fillIdea(topic, mode, lang) {
       document.getElementById('topicInput').value = topic;
-      const mCard = document.querySelector(`.fmt-card[data-mode="${mode}"]`);
-      if (mCard) pickMode(mode, mCard);
-      const lBtn = document.querySelector(`#langGroup .pill-btn[data-val="${lang}"]`);
-      if (lBtn) pickPill('lang', lang, lBtn);
+      const m = document.querySelector(`.fmt-card[data-mode="${mode}"]`);
+      if (m) pickMode(mode, m);
+      const l = document.querySelector(`#langGroup .pill-btn[data-val="${lang}"]`);
+      if (l) pickPill('lang', lang, l);
     }
-
     function openSettings() { document.getElementById('settingsModal').classList.add('open'); }
     function closeSettings() { document.getElementById('settingsModal').classList.remove('open'); }
 
@@ -889,34 +578,28 @@
       if (!file) return;
       const fd = new FormData();
       fd.append('file', file);
-      const statusEl = document.getElementById(kind === 'music' ? 'musicStatus' : 'clipStatus');
-      statusEl.textContent = 'Yükleniyor...';
+      const el = document.getElementById(kind === 'music' ? 'musicStatus' : 'clipStatus');
+      el.textContent = 'Yükleniyor...';
       try {
-        const res = await fetch('/api/upload', { method: 'POST', body: fd });
-        const data = await res.json();
+        const data = await (await fetch('/api/upload', { method: 'POST', body: fd })).json();
         if (kind === 'music') state.customMusicId = data.file_id;
         else state.customClipId = data.file_id;
-        statusEl.textContent = '✅ ' + data.filename;
-      } catch {
-        statusEl.textContent = 'Yükleme başarısız';
-      }
+        el.textContent = '✅ ' + data.filename;
+      } catch { el.textContent = 'Yükleme başarısız'; }
     }
 
-    function setBusy(busy) {
-      document.getElementById('btnAuto').disabled = busy;
-      document.getElementById('btnManual').disabled = busy;
-      document.querySelectorAll('.preset-run').forEach(b => b.disabled = busy);
+    function setBusy(b) {
+      document.querySelectorAll('.cta-btn, .preset-run').forEach(x => x.disabled = b);
     }
-
     function showLoading() {
       document.getElementById('errBox').style.display = 'none';
-      document.getElementById('downloadActions').style.display = 'none';
+      document.getElementById('downloadStack').style.display = 'none';
+      document.getElementById('promptsCard').style.display = 'none';
       document.getElementById('phoneIdle').style.display = 'none';
       document.getElementById('phoneVideo').style.display = 'none';
       document.getElementById('phoneLoading').style.display = 'block';
       updateProgress(1, 5, 'Başlatılıyor...');
     }
-
     function updateProgress(step, pct, msg) {
       document.getElementById('progPct').textContent = pct + '%';
       document.getElementById('progFill').style.width = pct + '%';
@@ -927,10 +610,9 @@
         const ic = el.querySelector('span');
         if (i < step) { el.classList.add('done'); ic.textContent = '✓'; }
         else if (i === step) { el.classList.add('active'); ic.textContent = '◉'; }
-        else { ic.textContent = '○'; }
+        else ic.textContent = '○';
       }
     }
-
     function showError(msg) {
       setBusy(false);
       document.getElementById('phoneLoading').style.display = 'none';
@@ -939,88 +621,99 @@
       eb.textContent = '⚠️ ' + msg;
       eb.style.display = 'block';
     }
+    function copyAllPrompts() {
+      const txt = state.lastPrompts.map(p => `Sahne ${p.scene}:\nSes: ${p.narration}\nPrompt: ${p.ai_prompt}`).join('\n\n');
+      navigator.clipboard.writeText(txt);
+      alert('Tüm sahne promptları kopyalandı!');
+    }
 
     async function pollJob(jobId) {
       if (state.pollTimer) clearInterval(state.pollTimer);
       state.pollTimer = setInterval(async () => {
         try {
-          const res = await fetch('/api/status/' + jobId);
-          const data = await res.json();
+          const data = await (await fetch('/api/status/' + jobId)).json();
           if (data.status === 'running') {
             updateProgress(data.step || 1, data.progress || 10, data.message || 'Hazırlanıyor...');
           } else if (data.status === 'done') {
             clearInterval(state.pollTimer);
             setBusy(false);
             document.getElementById('phoneLoading').style.display = 'none';
-            const vid = document.getElementById('phoneVideo');
-            vid.src = data.video_url + '?t=' + Date.now();
-            vid.style.display = 'block';
-            vid.play().catch(() => {});
-            document.getElementById('dlLink').href = data.download_url;
-            document.getElementById('downloadActions').style.display = 'flex';
+
+            const dlV = document.getElementById('dlVideo');
+            if (data.video_url) {
+              const vid = document.getElementById('phoneVideo');
+              vid.src = data.video_url + '?t=' + Date.now();
+              vid.style.display = 'block';
+              vid.play().catch(() => {});
+              dlV.href = data.download_url;
+              dlV.style.display = 'block';
+            } else {
+              document.getElementById('phoneIdle').style.display = 'block';
+              document.querySelector('#phoneIdle h3').textContent = '✅ Prodüksiyon Kiti Hazır!';
+              document.querySelector('#phoneIdle p').textContent = 'Aşağıdan temiz ses (MP3) ve CapCut altyazını (SRT) indirip kendi kliplerinle birleştirebilirsin.';
+              dlV.style.display = 'none';
+            }
+
+            if (data.audio_url) { document.getElementById('dlAudio').href = data.audio_url; document.getElementById('dlAudio').style.display = 'block'; }
+            if (data.srt_url) { document.getElementById('dlSrt').href = data.srt_url; document.getElementById('dlSrt').style.display = 'block'; }
+            document.getElementById('downloadStack').style.display = 'flex';
+
+            if (data.prompts && data.prompts.length) {
+              state.lastPrompts = data.prompts;
+              document.getElementById('promptsList').innerHTML = data.prompts.map(p => `
+                <div class="prompt-item"><b>Sahne ${p.scene} (${p.stock_query})</b>${p.ai_prompt}</div>
+              `).join('');
+              document.getElementById('promptsCard').style.display = 'block';
+            }
           } else if (data.status === 'error') {
             clearInterval(state.pollTimer);
-            showError(data.error || 'Video üretilirken hata oluştu.');
+            showError(data.error || 'İşlem sırasında hata oluştu.');
           }
-        } catch (e) {
+        } catch {
           clearInterval(state.pollTimer);
-          showError('Sunucu bağlantısı koptu. Tekrar deneyin.');
+          showError('Sunucu bağlantısı koptu. Sayfayı yenileyip tekrar deneyin.');
         }
       }, 1200);
     }
 
-    async function generateAuto() {
+    async function generateAuto(outputType) {
       const topic = document.getElementById('topicInput').value.trim();
       if (!topic) return showError('Lütfen önce bir konu yaz.');
-      setBusy(true);
-      showLoading();
+      setBusy(true); showLoading();
       try {
         const res = await fetch('/api/generate/auto', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            topic,
-            mode: state.mode,
-            language: state.lang,
-            gemini_key: state.geminiKey,
-            voice: state.voice,
-            music_vibe: state.music,
-            highlight_color: state.color,
-            elevenlabs_key: state.elevenKey,
-            custom_music_id: state.customMusicId,
-            custom_clip_id: state.customClipId,
+            topic, mode: state.mode, language: state.lang, output_type: outputType,
+            gemini_key: state.geminiKey, pixabay_key: state.pixabayKey,
+            voice: state.voice, music_vibe: state.music, highlight_color: state.color,
+            elevenlabs_key: state.elevenKey, custom_music_id: state.customMusicId, custom_clip_id: state.customClipId,
           }),
         });
         const data = await res.json();
         if (!res.ok) return showError(data.detail || 'Başlatılamadı.');
         pollJob(data.job_id);
-      } catch (e) { showError('İstek gönderilemedi.'); }
+      } catch { showError('İstek gönderilemedi.'); }
     }
 
-    async function generatePreset(presetId) {
-      setBusy(true);
-      showLoading();
+    async function generatePreset(presetId, outputType) {
+      setBusy(true); showLoading();
       try {
         const res = await fetch('/api/generate/preset', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            preset_id: presetId,
-            voice: state.voice,
-            music_vibe: state.music,
-            highlight_color: state.color,
-            elevenlabs_key: state.elevenKey,
-            custom_music_id: state.customMusicId,
-            custom_clip_id: state.customClipId,
+            preset_id: presetId, output_type: outputType, pixabay_key: state.pixabayKey,
+            voice: state.voice, music_vibe: state.music, highlight_color: state.color,
+            elevenlabs_key: state.elevenKey, custom_music_id: state.customMusicId, custom_clip_id: state.customClipId,
           }),
         });
         const data = await res.json();
         if (!res.ok) return showError(data.detail || 'Başlatılamadı.');
         pollJob(data.job_id);
-      } catch (e) { showError('İstek gönderilemedi.'); }
+      } catch { showError('İstek gönderilemedi.'); }
     }
 
-    async function generateManual() {
+    async function generateManual(outputType) {
       const title = document.getElementById('mTitle').value.trim() || 'MY STORY';
       const scenes = [0, 1, 2, 3].map(i => ({
         text: document.getElementById('ms_txt_' + i).value.trim(),
@@ -1028,30 +721,21 @@
         badge: document.getElementById('ms_bdg_' + i).value.trim(),
       })).filter(s => s.text);
       if (!scenes.length) return showError('En az 1 sahne metni doldurmalısın.');
-      setBusy(true);
-      showLoading();
+      setBusy(true); showLoading();
       try {
         const res = await fetch('/api/generate/manual', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            title,
-            category: document.getElementById('mCat').value.trim() || 'STORY',
-            logo_query: document.getElementById('mLogo').value.trim(),
-            language: state.lang,
-            scenes,
-            voice: state.voice,
-            music_vibe: state.music,
-            highlight_color: state.color,
-            elevenlabs_key: state.elevenKey,
-            custom_music_id: state.customMusicId,
-            custom_clip_id: state.customClipId,
+            title, category: document.getElementById('mCat').value.trim() || 'STORY',
+            language: state.lang, output_type: outputType, scenes, pixabay_key: state.pixabayKey,
+            voice: state.voice, music_vibe: state.music, highlight_color: state.color,
+            elevenlabs_key: state.elevenKey, custom_music_id: state.customMusicId, custom_clip_id: state.customClipId,
           }),
         });
         const data = await res.json();
         if (!res.ok) return showError(data.detail || 'Başlatılamadı.');
         pollJob(data.job_id);
-      } catch (e) { showError('İstek gönderilemedi.'); }
+      } catch { showError('İstek gönderilemedi.'); }
     }
 
     init();
