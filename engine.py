@@ -34,7 +34,7 @@ X264_LOW_RAM = [
 ]
 
 HEADERS = {
-    "User-Agent": "ViralShortsStudio/5.1 (Cloud Video Studio)"
+    "User-Agent": "ViralShortsStudio/5.2 (Cloud Video Studio)"
 }
 
 # Clean Editorial Color Palette
@@ -85,7 +85,13 @@ COUNTRY_CODES = {
     "morocco": "ma", "fas": "ma", "ma": "ma",
 }
 
-GEMINI_MODELS = ("gemini-2.5-flash", "gemini-2.0-flash", "gemini-2.5-flash-lite")
+GEMINI_MODELS = (
+    "gemini-3.5-flash-lite",
+    "gemini-3.8-flash",
+    "gemini-2.5-flash",
+    "gemini-2.5-flash-lite",
+    "gemini-2.0-flash",
+)
 OPENROUTER_MODELS = (
     "openrouter/free",
     "meta-llama/llama-3.3-70b-instruct:free",
@@ -1211,7 +1217,7 @@ def build_ass_and_srt(
 ):
     header = textwrap.dedent(f"""\
         [Script Info]
-        Title: Viral Shorts Studio v5.1
+        Title: Viral Shorts Studio v5.2
         ScriptType: v4.00+
         PlayResX: {W}
         PlayResY: {H}
@@ -1400,16 +1406,67 @@ def _call_gemini_http(
         payload["systemInstruction"] = {"parts": [{"text": system_text}]}
 
     resp = requests.post(url, headers=headers, params=params, json=payload, timeout=35)
+    # Retry once without responseMimeType if a specific model rejects JSON mime mode with HTTP 400
+    if resp.status_code == 400 and json_mode:
+        low = (resp.text or "").lower()
+        if any(k in low for k in ("responsemimetype", "response_mime_type", "json mode", "not support", "unsupported")):
+            payload["generationConfig"].pop("responseMimeType", None)
+            resp = requests.post(url, headers=headers, params=params, json=payload, timeout=35)
+
     if resp.status_code != 200:
         raise RuntimeError(_extract_http_error(resp, secret=key))
 
     body = resp.json()
     cands = body.get("candidates") or []
     parts = (cands[0].get("content") or {}).get("parts") or [] if cands else []
-    text = "".join(p.get("text", "") for p in parts if isinstance(p, dict)).strip()
+    visible_parts = [p.get("text", "") for p in parts if isinstance(p, dict) and not p.get("thought")]
+    text = "".join(visible_parts).strip()
     if not text:
-        raise RuntimeError("Boş model yanıtı")
+        fin = (cands[0].get("finishReason") or "") if cands else ""
+        raise RuntimeError(f"Boş model yanıtı{f' ({fin})' if fin else ''}")
     return text
+
+
+def _extract_suggested_gemini_model(err_msg: str) -> str | None:
+    """Pulls replacement model ID from Google 404 messages like 'use models/gemini-3.5-flash-lite'."""
+    m = re.search(r"use models/(gemini-[a-zA-Z0-9._-]+)", err_msg or "")
+    return m.group(1) if m else None
+
+
+def _discover_gemini_models(key: str, endpoint: str, auth_mode: str = "query") -> list[str]:
+    """Queries ListModels on AI Studio as a fallback when hardcoded IDs all return 404."""
+    if "generativelanguage.googleapis.com" not in endpoint:
+        return []
+    headers = {}
+    params = {}
+    if auth_mode == "query":
+        params["key"] = key
+    else:
+        headers["x-goog-api-key"] = key
+    skip_words = ("embedding", "imagen", "veo", "tts", "audio", "live", "aqa", "robotics", "computer-use", "image")
+    try:
+        resp = requests.get(endpoint, headers=headers, params=params, timeout=10)
+        if resp.status_code != 200:
+            return []
+        models = resp.json().get("models") or []
+        cands = []
+        for m in models:
+            name = str(m.get("name") or "")
+            methods = m.get("supportedGenerationMethods") or []
+            if "generateContent" not in methods or not name.startswith("models/gemini-"):
+                continue
+            mid = name.split("/", 1)[1]
+            low = mid.lower()
+            if any(sw in low for sw in skip_words):
+                continue
+            ver_m = re.search(r"gemini-(\d+(?:\.\d+)?)", low)
+            ver = float(ver_m.group(1)) if ver_m else 0.0
+            pref = 2 if "flash-lite" in low else (1 if "flash" in low else 0)
+            cands.append((ver, pref, mid))
+        cands.sort(key=lambda x: (x[0], x[1]), reverse=True)
+        return [x[2] for x in cands[:4]]
+    except Exception:
+        return []
 
 
 def _call_openai_compat(
@@ -1547,16 +1604,37 @@ def generate_ai_script(
     if key:
         plan = _gemini_endpoint_plan(key)
         for label, ep, auth_mode in plan:
-            for mdl in GEMINI_MODELS:
+            queue = list(GEMINI_MODELS)
+            tried: set[str] = set()
+            discovered_once = False
+            saw_404 = False
+            blocked_ep = False
+
+            while queue:
+                mdl = queue.pop(0)
+                if mdl in tried:
+                    continue
+                tried.add(mdl)
                 try:
                     raw = _call_gemini_http(key, prompt, mdl, ep, auth_mode=auth_mode)
                     return _parse_json_script(raw, mode, language, topic)
                 except Exception as exc:
                     err_s = _redact_secret(str(exc), key)
                     errors.append(f"{label}/{mdl}: {err_s}")
-                    # If endpoint itself is 403 blocked or 401 invalid, skip remaining models on same endpoint+auth
                     if "HTTP 403" in err_s or "HTTP 401" in err_s:
+                        blocked_ep = True
                         break
+                    if "HTTP 404" in err_s:
+                        saw_404 = True
+                        sugg = _extract_suggested_gemini_model(err_s)
+                        if sugg and sugg not in tried and sugg not in queue:
+                            queue.insert(0, sugg)
+
+                if not queue and saw_404 and not discovered_once and not blocked_ep:
+                    discovered_once = True
+                    for d_mdl in _discover_gemini_models(key, ep, auth_mode=auth_mode):
+                        if d_mdl not in tried and d_mdl not in queue:
+                            queue.append(d_mdl)
 
         # 4) Fallback to google-genai SDK (optional, only if installed)
         try:
@@ -1570,7 +1648,7 @@ def generate_ai_script(
             )
             modes_to_try = [False, True]
             for use_vertex in modes_to_try:
-                for mdl in ("gemini-2.5-flash", "gemini-2.0-flash"):
+                for mdl in GEMINI_MODELS[:4]:
                     try:
                         client = genai.Client(vertexai=use_vertex, api_key=key) if use_vertex else genai.Client(api_key=key)
                         resp = client.models.generate_content(model=mdl, contents=prompt, config=cfg)
@@ -1611,7 +1689,7 @@ def diagnose_ai_connections(gemini_key: str = "", openrouter_key: str = "", groq
                 extra_headers={"HTTP-Referer": "https://osman1248.onrender.com", "X-Title": "Viral Shorts Studio"},
                 system_text="Reply with JSON only.",
                 json_mode=True,
-                max_tokens=20,
+                max_tokens=256,
             )
             results.append({"provider": "OpenRouter", "ok": True, "detail": f"Çalışıyor ({OPENROUTER_MODELS[0]})"})
         except Exception as exc:
@@ -1626,7 +1704,7 @@ def diagnose_ai_connections(gemini_key: str = "", openrouter_key: str = "", groq
                 'Reply strictly with {"ok":true}',
                 system_text="Reply with JSON only.",
                 json_mode=True,
-                max_tokens=20,
+                max_tokens=256,
             )
             results.append({"provider": "Groq", "ok": True, "detail": f"Çalışıyor ({GROQ_MODELS[0]})"})
         except Exception as exc:
@@ -1634,21 +1712,50 @@ def diagnose_ai_connections(gemini_key: str = "", openrouter_key: str = "", groq
 
     if key:
         for label, ep, auth_mode in _gemini_endpoint_plan(key):
-            try:
-                _call_gemini_http(
-                    key,
-                    'Reply strictly with {"ok":true}',
-                    "gemini-2.5-flash",
-                    ep,
-                    auth_mode=auth_mode,
-                    system_text="",
-                    json_mode=True,
-                    max_tokens=20,
-                )
-                results.append({"provider": f"Gemini {label}", "ok": True, "detail": "Çalışıyor (gemini-2.5-flash)"})
+            ok_found = False
+            last_err = ""
+            queue = list(GEMINI_MODELS)
+            tried: set[str] = set()
+            discovered_once = False
+            saw_404 = False
+            blocked_ep = False
+            while queue:
+                mdl = queue.pop(0)
+                if mdl in tried:
+                    continue
+                tried.add(mdl)
+                try:
+                    _call_gemini_http(
+                        key,
+                        'Reply strictly with {"ok":true}',
+                        mdl,
+                        ep,
+                        auth_mode=auth_mode,
+                        system_text="",
+                        json_mode=True,
+                        max_tokens=None,
+                    )
+                    results.append({"provider": f"Gemini {label}", "ok": True, "detail": f"Çalışıyor ({mdl})"})
+                    ok_found = True
+                    break
+                except Exception as exc:
+                    last_err = _redact_secret(str(exc), key)
+                    if "HTTP 403" in last_err or "HTTP 401" in last_err:
+                        blocked_ep = True
+                        break
+                    if "HTTP 404" in last_err:
+                        saw_404 = True
+                        sugg = _extract_suggested_gemini_model(last_err)
+                        if sugg and sugg not in tried and sugg not in queue:
+                            queue.insert(0, sugg)
+                if not queue and saw_404 and not discovered_once and not blocked_ep:
+                    discovered_once = True
+                    for d_mdl in _discover_gemini_models(key, ep, auth_mode=auth_mode):
+                        if d_mdl not in tried and d_mdl not in queue:
+                            queue.append(d_mdl)
+            if ok_found:
                 break
-            except Exception as exc:
-                results.append({"provider": f"Gemini {label}", "ok": False, "detail": _redact_secret(str(exc), key)})
+            results.append({"provider": f"Gemini {label}", "ok": False, "detail": last_err})
 
     if not results:
         results.append({"provider": "AI", "ok": False, "detail": "Hiçbir AI anahtarı tanımlı değil (ne tarayıcıda ne Render Environment'ta)."})
