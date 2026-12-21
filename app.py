@@ -27,6 +27,8 @@ class AutoRequest(BaseModel):
     language: str = "en"
     output_type: str = "video"  # "video" or "kit"
     gemini_key: str = ""
+    openrouter_key: str = ""
+    groq_key: str = ""
     pixabay_key: str = ""
     pexels_key: str = ""
     voice: str = "auto"
@@ -169,7 +171,7 @@ def api_generate_auto(req: AutoRequest):
             JOBS[job_id].update({"step": step, "progress": pct, "message": msg})
 
         cb(1, 8, "Yapay zeka senaryo ve sahne planını yazıyor...")
-        script = generate_ai_script(req.topic.strip(), req.mode, req.language, req.gemini_key)
+        script = generate_ai_script(req.topic.strip(), req.mode, req.language, req.gemini_key, openrouter_key=req.openrouter_key, groq_key=req.groq_key)
         out_id = f"{slugify(req.topic)[:26]}_{job_id[-6:]}"
         voice = _pick_voice(req.voice, req.language)
 

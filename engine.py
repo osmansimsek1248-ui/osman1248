@@ -1067,6 +1067,10 @@ Choose schema matching `mode` (if `auto`, pick best of `story`, `ranking`, `quiz
 def _parse_json_script(raw_text: str, mode: str, language: str, topic: str) -> dict:
     raw = (raw_text or "").strip()
     raw = re.sub(r"^```(?:json)?\s*|```$", "", raw, flags=re.MULTILINE).strip()
+    # Extract JSON object if surrounded by extra prose
+    m = re.search(r"\{[\s\S]*\}", raw)
+    if m:
+        raw = m.group(0)
     data = json.loads(raw)
     if mode != "auto":
         data["mode"] = mode
@@ -1076,7 +1080,6 @@ def _parse_json_script(raw_text: str, mode: str, language: str, topic: str) -> d
 
 
 def _call_gemini_http_header(key: str, prompt: str, model: str, endpoint: str) -> str:
-    """Direct HTTP call using the new `x-goog-api-key` header (required for AQ. keys, also works for AIza)."""
     url = f"{endpoint}/{model}:generateContent"
     headers = {
         "Content-Type": "application/json",
@@ -1102,60 +1105,131 @@ def _call_gemini_http_header(key: str, prompt: str, model: str, endpoint: str) -
     return text
 
 
-def generate_ai_script(topic: str, mode: str, language: str, api_key: str) -> dict:
-    key = (api_key or os.getenv("GEMINI_API_KEY", "")).strip()
-    if not key:
-        raise RuntimeError("Kendi konunu üretmek için ⚙️ Ayarlar'dan Gemini API Anahtarını gir (veya Hazır Örnekler sekmesini anahtarsız dene).")
+def _call_openai_compat(url: str, key: str, model: str, prompt: str, extra_headers: dict | None = None) -> str:
+    headers = {
+        "Authorization": f"Bearer {key}",
+        "Content-Type": "application/json",
+    }
+    if extra_headers:
+        headers.update(extra_headers)
+    payload = {
+        "model": model,
+        "temperature": 0.7,
+        "response_format": {"type": "json_object"},
+        "messages": [
+            {"role": "system", "content": SYSTEM_PROMPT},
+            {"role": "user", "content": prompt},
+        ],
+    }
+    resp = requests.post(url, headers=headers, json=payload, timeout=40)
+    if resp.status_code != 200:
+        raise RuntimeError(f"HTTP {resp.status_code}: {resp.text[:200]}")
+    data = resp.json()
+    choices = data.get("choices") or []
+    msg = (choices[0].get("message") or {}) if choices else {}
+    text = (msg.get("content") or "").strip()
+    if not text:
+        raise RuntimeError("Boş model yanıtı")
+    return text
 
-    lang_txt = "Turkish (natural spoken Turkish; keep stock_query and ai_prompt in English)" if language == "tr" else "English (punchy viral broadcast English)"
+
+def generate_ai_script(
+    topic: str,
+    mode: str,
+    language: str,
+    api_key: str,
+    openrouter_key: str = "",
+    groq_key: str = "",
+) -> dict:
+    key = (api_key or os.getenv("GEMINI_API_KEY", "")).strip()
+    or_key = (openrouter_key or os.getenv("OPENROUTER_API_KEY", "")).strip()
+    gr_key = (groq_key or os.getenv("GROQ_API_KEY", "")).strip()
+
+    lang_txt = (
+        "Turkish (natural spoken Turkish; keep stock_query and ai_prompt in English)"
+        if language == "tr"
+        else "English (punchy viral broadcast English)"
+    )
     prompt = f"Requested Mode: {mode}\nLanguage: {lang_txt}\nTopic: {topic}\nReturn strict JSON."
 
-    # 1) Direct HTTP with `x-goog-api-key` header (works cleanly for AQ. and AIza without SDK version issues)
-    endpoints = (
-        [
-            "https://aiplatform.googleapis.com/v1/publishers/google/models",
-            "https://generativelanguage.googleapis.com/v1beta/models",
-        ]
-        if key.startswith("AQ.")
-        else [
-            "https://generativelanguage.googleapis.com/v1beta/models",
-            "https://aiplatform.googleapis.com/v1/publishers/google/models",
-        ]
-    )
-    models = ["gemini-2.5-flash", "gemini-2.0-flash"]
     errors = []
 
-    for ep in endpoints:
-        for mdl in models:
+    # 1) Try OpenRouter / Groq first if explicitly provided (bypasses AQ. 403 immediately)
+    if or_key:
+        for mdl in ("openrouter/free", "meta-llama/llama-3.3-70b-instruct:free", "google/gemini-2.0-flash-exp:free"):
             try:
-                raw = _call_gemini_http_header(key, prompt, mdl, ep)
+                raw = _call_openai_compat(
+                    "https://openrouter.ai/api/v1/chat/completions",
+                    or_key,
+                    mdl,
+                    prompt,
+                    extra_headers={"HTTP-Referer": "https://osman1248.onrender.com", "X-Title": "Viral Shorts Studio"},
+                )
                 return _parse_json_script(raw, mode, language, topic)
             except Exception as exc:
-                errors.append(f"REST({mdl}): {str(exc)[:120]}")
+                errors.append(f"OpenRouter({mdl}): {str(exc)[:110]}")
 
-    # 2) Fallback to google-genai SDK (both Vertex AI Express and Developer API modes)
-    try:
-        from google import genai
-        from google.genai import types
+    if gr_key:
+        for mdl in ("llama-3.3-70b-versatile", "llama-3.1-8b-instant"):
+            try:
+                raw = _call_openai_compat("https://api.groq.com/openai/v1/chat/completions", gr_key, mdl, prompt)
+                return _parse_json_script(raw, mode, language, topic)
+            except Exception as exc:
+                errors.append(f"Groq({mdl}): {str(exc)[:110]}")
 
-        cfg = types.GenerateContentConfig(
-            system_instruction=SYSTEM_PROMPT,
-            response_mime_type="application/json",
-            temperature=0.7,
+    # 2) Try Gemini / Vertex AI if key is present
+    if key:
+        endpoints = (
+            [
+                "https://aiplatform.googleapis.com/v1/publishers/google/models",
+                "https://generativelanguage.googleapis.com/v1beta/models",
+            ]
+            if key.startswith("AQ.")
+            else [
+                "https://generativelanguage.googleapis.com/v1beta/models",
+                "https://aiplatform.googleapis.com/v1/publishers/google/models",
+            ]
         )
-        modes_to_try = [True, False] if key.startswith("AQ.") else [False, True]
-        for use_vertex in modes_to_try:
+        models = ["gemini-2.5-flash", "gemini-2.0-flash"]
+        for ep in endpoints:
             for mdl in models:
                 try:
-                    client = genai.Client(vertexai=use_vertex, api_key=key) if use_vertex else genai.Client(api_key=key)
-                    resp = client.models.generate_content(model=mdl, contents=prompt, config=cfg)
-                    return _parse_json_script(resp.text or "", mode, language, topic)
+                    raw = _call_gemini_http_header(key, prompt, mdl, ep)
+                    return _parse_json_script(raw, mode, language, topic)
                 except Exception as exc:
-                    errors.append(f"SDK(vertex={use_vertex},{mdl}): {str(exc)[:120]}")
-    except Exception as exc:
-        errors.append(f"SDK import: {exc}")
+                    errors.append(f"REST({mdl}): {str(exc)[:110]}")
 
-    raise RuntimeError("API anahtarı doğrulanamadı. Detay: " + " | ".join(errors[:2]))
+        try:
+            from google import genai
+            from google.genai import types
+
+            cfg = types.GenerateContentConfig(
+                system_instruction=SYSTEM_PROMPT,
+                response_mime_type="application/json",
+                temperature=0.7,
+            )
+            modes_to_try = [True, False] if key.startswith("AQ.") else [False, True]
+            for use_vertex in modes_to_try:
+                for mdl in models:
+                    try:
+                        client = genai.Client(vertexai=use_vertex, api_key=key) if use_vertex else genai.Client(api_key=key)
+                        resp = client.models.generate_content(model=mdl, contents=prompt, config=cfg)
+                        return _parse_json_script(resp.text or "", mode, language, topic)
+                    except Exception as exc:
+                        errors.append(f"SDK({mdl}): {str(exc)[:110]}")
+        except Exception as exc:
+            errors.append(f"SDK: {str(exc)[:90]}")
+
+    if not (key or or_key or gr_key):
+        raise RuntimeError(
+            "AI senaryo anahtarı bulunamadı. ⚙️ Ayarlar'a OpenRouter/Groq veya Gemini anahtarı ekle; "
+            "ya da Hazır Örnekler / Kendi Metnin sekmesinden devam et."
+        )
+
+    raise RuntimeError(
+        "AI senaryo üretilemedi (AQ. anahtarı 403 verebiliyor). Ayarlar'a ücretsiz OpenRouter/Groq anahtarı ekleyebilir "
+        "veya Kendi Metnin sekmesini kullanabilirsin. Detay: " + " | ".join(errors[:2])
+    )
 
 
 def _extract_scene_prompts(job: dict) -> list[dict]:

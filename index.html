@@ -458,6 +458,8 @@
     const state = {
       mode: 'auto', lang: 'en', music: 'energetic', color: 'gold',
       geminiKey: localStorage.getItem('vss_gemini_key') || '',
+          openrouterKey: localStorage.getItem('vss_or_key') || '',
+          groqKey: localStorage.getItem('vss_groq_key') || '',
       pixabayKey: localStorage.getItem('vss_pixabay_key') || '',
       voice: localStorage.getItem('vss_voice') || 'auto',
       elevenKey: localStorage.getItem('vss_eleven_key') || '',
@@ -469,6 +471,8 @@
 
     async function init() {
       document.getElementById('modalGeminiKey').value = state.geminiKey;
+          document.getElementById('modalOpenRouterKey').value = state.openrouterKey;
+          document.getElementById('modalGroqKey').value = state.groqKey;
       document.getElementById('modalPixabayKey').value = state.pixabayKey;
       document.getElementById('inlinePixabayKey').value = state.pixabayKey;
       document.getElementById('voiceSelect').value = state.voice;
@@ -685,7 +689,7 @@
           method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             topic, mode: state.mode, language: state.lang, output_type: outputType,
-            gemini_key: state.geminiKey, pixabay_key: state.pixabayKey,
+            gemini_key: state.geminiKey, openrouter_key: state.openrouterKey, groq_key: state.groqKey, pixabay_key: state.pixabayKey,
             voice: state.voice, music_vibe: state.music, highlight_color: state.color,
             elevenlabs_key: state.elevenKey, custom_music_id: state.customMusicId, custom_clip_id: state.customClipId,
           }),
