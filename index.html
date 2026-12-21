@@ -126,8 +126,13 @@
       background: rgba(56, 189, 248, 0.08); border: 1px solid rgba(56, 189, 248, 0.28);
       border-radius: 14px; padding: 13px; margin-bottom: 16px;
     }
-    .key-banner-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; font-size: 12px; font-weight: 600; color: #7dd3fc; }
-    .key-banner a { color: #38bdf8; text-decoration: underline; }
+    .key-banner-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; font-size: 12px; font-weight: 600; color: #7dd3fc; }
+    .key-banner a { color: #38bdf8; text-decoration: underline; white-space: nowrap; }
+    .inline-key-row { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: center; }
+    .inline-save-btn {
+      border: none; border-radius: 12px; padding: 12px 16px; background: var(--cyan);
+      color: #081018; font-weight: 700; font-size: 13px; cursor: pointer;
+    }
 
     .cta-row { display: grid; grid-template-columns: 1.4fr 1fr; gap: 10px; }
     @media (max-width: 600px) { .cta-row { grid-template-columns: 1fr; } }
@@ -168,7 +173,6 @@
     @media (max-width: 680px) { .scene-inputs { grid-template-columns: 1fr; } }
     .scene-inputs input { font-size: 13px; padding: 10px 12px; }
 
-    /* Right Column: Phone Preview + Production Kit Downloads */
     .preview-wrap { display: flex; flex-direction: column; align-items: center; gap: 14px; }
     .phone-frame {
       width: 100%; max-width: 330px; aspect-ratio: 9 / 16; background: #05070c;
@@ -221,16 +225,35 @@
 
     .err-box {
       display: none; width: 100%; max-width: 330px; background: rgba(239,68,68,0.12);
-      border: 1px solid rgba(239,68,68,0.35); color: #fca5a5; font-size: 12.5px; padding: 12px; border-radius: 13px;
+      border: 1px solid rgba(239,68,68,0.35); color: #fca5a5; font-size: 12px;
+      padding: 12px; border-radius: 13px; line-height: 1.45; word-break: break-word;
     }
+
+    .status-strip {
+      display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; font-size: 11.5px;
+    }
+    .s-pill {
+      padding: 4px 10px; border-radius: 999px; border: 1px solid var(--border-strong);
+      background: #0b0e17; color: var(--muted);
+    }
+    .s-pill.ok { color: #34d399; border-color: rgba(16,185,129,0.4); background: rgba(16,185,129,0.08); }
+    .s-pill.warn { color: #fbbf24; border-color: rgba(245,158,11,0.4); background: rgba(245,158,11,0.08); }
+
+    .diag-box {
+      display: none; margin-top: 12px; margin-bottom: 14px;
+      background: #0b0e17; border: 1px solid var(--border-strong); border-radius: 12px;
+      padding: 12px; font-size: 12px; line-height: 1.5; word-break: break-word;
+    }
+    .diag-ok { color: #34d399; }
+    .diag-err { color: #fca5a5; }
 
     .modal-backdrop {
       position: fixed; inset: 0; background: rgba(0,0,0,0.72); backdrop-filter: blur(6px);
       display: none; align-items: center; justify-content: center; z-index: 100; padding: 20px;
     }
     .modal-backdrop.open { display: flex; }
-    .modal { width: 100%; max-width: 520px; background: var(--panel); border: 1px solid var(--border-strong); border-radius: 22px; padding: 24px; max-height: 90vh; overflow-y: auto; }
-    .modal-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 18px; }
+    .modal { width: 100%; max-width: 540px; background: var(--panel); border: 1px solid var(--border-strong); border-radius: 22px; padding: 24px; max-height: 90vh; overflow-y: auto; }
+    .modal-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
     .modal-head h2 { font-size: 17px; font-weight: 800; }
     .close-btn { background: rgba(255,255,255,0.08); border: none; color: #fff; width: 32px; height: 32px; border-radius: 9px; cursor: pointer; }
     .field-gap { margin-bottom: 14px; }
@@ -238,6 +261,8 @@
     .c-dot { width: 32px; height: 32px; border-radius: 50%; cursor: pointer; border: 3px solid transparent; }
     .c-dot.active { border-color: #fff; transform: scale(1.1); }
     .upload-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; background: #0b0e17; border: 1px dashed var(--border-strong); border-radius: 12px; padding: 10px 12px; font-size: 12px; color: var(--muted); }
+    .modal-actions { display: grid; grid-template-columns: 1fr 1.2fr; gap: 10px; margin-top: 8px; }
+    @media (max-width: 520px) { .modal-actions { grid-template-columns: 1fr; } }
   </style>
 </head>
 <body>
@@ -245,7 +270,7 @@
   <header>
     <div class="brand">
       <div class="brand-logo">🎬</div>
-      <div><h1>Viral Shorts Studio <span>HD v5</span></h1></div>
+      <div><h1>Viral Shorts Studio <span>HD v5.1</span></h1></div>
     </div>
     <button class="settings-btn" onclick="openSettings()">
       <span class="key-dot" id="keyDot"></span>
@@ -255,19 +280,27 @@
 
   <main>
     <section class="card">
+      <div class="status-strip" id="statusStrip">
+        <span class="s-pill warn" id="pillAI">AI: kontrol ediliyor...</span>
+        <span class="s-pill warn" id="pillPixabay">Pixabay: kontrol ediliyor...</span>
+      </div>
+
       <div class="tabs">
         <button class="tab-btn active" onclick="switchTab('ai', this)">✨ Konu Yaz (AI)</button>
         <button class="tab-btn" onclick="switchTab('presets', this)">⚡ Hazır Örnekler</button>
         <button class="tab-btn" onclick="switchTab('manual', this)">✍️ Kendi Metnin</button>
       </div>
 
-      <!-- PIXABAY HD VIDEO QUICK BANNER (shown until user saves key once) -->
-      <div class="key-banner" id="pixabayBanner">
+      <!-- PIXABAY QUICK BANNER (stays visible while typing; hides after pressing Kaydet) -->
+      <div class="key-banner" id="pixabayBanner" style="display:none;">
         <div class="key-banner-top">
-          <span>🎥 Gerçek HD Videolar için ücretsiz Pixabay API Anahtarı (anında verilir)</span>
-          <a href="https://pixabay.com/api/docs/" target="_blank">Ücretsiz al →</a>
+          <span>🎥 Gerçek HD Videolar için ücretsiz Pixabay API Anahtarı</span>
+          <a href="https://pixabay.com/api/docs/" target="_blank" rel="noopener">Ücretsiz al →</a>
         </div>
-        <input type="password" id="inlinePixabayKey" placeholder="Pixabay API anahtarını buraya yapıştır (otomatik kaydedilir)" oninput="syncPixabay(this.value)" />
+        <div class="inline-key-row">
+          <input type="password" id="inlinePixabayKey" placeholder="Pixabay API anahtarını yapıştır..." />
+          <button class="inline-save-btn" onclick="saveInlinePixabay()">Kaydet</button>
+        </div>
       </div>
 
       <!-- TAB 1: AI TOPIC -->
@@ -295,16 +328,16 @@
           <div>
             <label class="field-lbl">Video Dili</label>
             <div class="pill-group" id="langGroup">
-              <button class="pill-btn active" data-val="en" onclick="pickPill('lang', 'en', this)">🇬🇧 İngilizce</button>
-              <button class="pill-btn" data-val="tr" onclick="pickPill('lang', 'tr', this)">🇹🇷 Türkçe</button>
+              <button class="pill-btn active" data-val="en" onclick="pickLang('en')">🇬🇧 İngilizce</button>
+              <button class="pill-btn" data-val="tr" onclick="pickLang('tr')">🇹🇷 Türkçe</button>
             </div>
           </div>
           <div>
             <label class="field-lbl">Müzik Havası</label>
             <div class="pill-group" id="musicGroup">
-              <button class="pill-btn active" data-val="energetic" onclick="pickPill('music', 'energetic', this)">⚡ Enerjik</button>
-              <button class="pill-btn" data-val="documentary" onclick="pickPill('music', 'documentary', this)">🎬 Belgesel</button>
-              <button class="pill-btn" data-val="tech" onclick="pickPill('music', 'tech', this)">💻 Tech</button>
+              <button class="pill-btn active" data-val="energetic" onclick="pickMusic('energetic')">⚡ Enerjik</button>
+              <button class="pill-btn" data-val="documentary" onclick="pickMusic('documentary')">🎬 Belgesel</button>
+              <button class="pill-btn" data-val="tech" onclick="pickMusic('tech')">💻 Tech</button>
             </div>
           </div>
         </div>
@@ -315,10 +348,10 @@
         </div>
       </div>
 
-      <!-- TAB 2: ZERO-GEMINI-KEY PRESETS -->
+      <!-- TAB 2: ZERO-AI-KEY PRESETS -->
       <div id="pane-presets" class="tab-pane">
         <p style="font-size:13px; color:var(--muted); margin-bottom:16px;">
-          Gemini anahtarı gerekmeden tek tıkla <b>HD Video</b> veya <b>CapCut Prodüksiyon Kiti (MP3 + SRT)</b> üret:
+          AI anahtarı gerekmeden tek tıkla <b>HD Video</b> veya <b>CapCut Prodüksiyon Kiti (MP3 + SRT)</b> üret:
         </p>
         <div class="preset-grid" id="presetGrid"></div>
       </div>
@@ -335,6 +368,21 @@
             <input type="text" id="mCat" value="BİLİM • HİKAYE" />
           </div>
         </div>
+        <div class="row-2">
+          <div>
+            <label class="field-lbl">Seslendirme Dili</label>
+            <div class="pill-group" id="manualLangGroup">
+              <button class="pill-btn active" data-val="en" onclick="pickLang('en')">🇬🇧 İngilizce</button>
+              <button class="pill-btn" data-val="tr" onclick="pickLang('tr')">🇹🇷 Türkçe</button>
+            </div>
+          </div>
+          <div>
+            <label class="field-lbl">Not</label>
+            <div style="font-size:12px; color:var(--muted); padding:10px 4px; line-height:1.4;">
+              Pixabay arama kutusuna kısa İngilizce kelime yaz (ör. <i>rainforest jaguar</i>).
+            </div>
+          </div>
+        </div>
         <div id="manualScenes"></div>
         <div class="cta-row">
           <button class="cta-btn" id="btnManual" onclick="generateManual('video')">🎬 HD Video Oluştur</button>
@@ -348,9 +396,9 @@
       <div class="phone-frame">
         <div class="phone-notch"></div>
         <div class="phone-idle" id="phoneIdle">
-          <div class="big-ico">📱</div>
-          <h3>HD Stüdyo Önizleme</h3>
-          <p>Gerçek HD hareketli videolar, minimal yayın grafikleri ve taşmayan dinamik altyazılar burada hazırlanır. Her videoyla birlikte CapCut için <b>MP3 + SRT</b> de çıkar.</p>
+          <div class="big-ico" id="phoneIdleIco">📱</div>
+          <h3 id="phoneIdleTitle">HD Stüdyo Önizleme</h3>
+          <p id="phoneIdleText">Gerçek HD hareketli videolar, minimal yayın grafikleri ve taşmayan dinamik altyazılar burada hazırlanır. Her videoyla birlikte CapCut için <b>MP3 + SRT</b> de çıkar.</p>
         </div>
 
         <div class="phone-loading" id="phoneLoading" style="display:none;">
@@ -403,7 +451,17 @@
 
       <div class="field-gap">
         <label class="field-lbl">Gemini API Anahtarı (AIza... veya AQ... destekli)</label>
-        <input type="password" id="modalGeminiKey" placeholder="AIza... veya AQ..." oninput="syncGemini(this.value)" />
+        <input type="password" id="modalGeminiKey" placeholder="Render Environment'ta kayıtlıysa boş bırakabilirsin" oninput="syncGemini(this.value)" />
+      </div>
+
+      <div class="field-gap">
+        <label class="field-lbl">Alternatif AI: OpenRouter API Anahtarı (AQ. 403 verirse ücretsiz yedek)</label>
+        <input type="password" id="modalOpenRouterKey" placeholder="sk-or-v1-..." oninput="syncOpenRouter(this.value)" />
+      </div>
+
+      <div class="field-gap">
+        <label class="field-lbl">Alternatif AI: Groq API Anahtarı (opsiyonel)</label>
+        <input type="password" id="modalGroqKey" placeholder="gsk_..." oninput="syncGroq(this.value)" />
       </div>
 
       <div class="field-gap">
@@ -421,11 +479,11 @@
 
       <div class="field-gap">
         <label class="field-lbl">Altyazı Vurgu Rengi</label>
-        <div class="color-dots">
-          <div class="c-dot active" style="background:#ffd000" onclick="pickColor('gold', this)"></div>
-          <div class="c-dot" style="background:#10eba0" onclick="pickColor('mint', this)"></div>
-          <div class="c-dot" style="background:#38bdf8" onclick="pickColor('cyan', this)"></div>
-          <div class="c-dot" style="background:#ef4444" onclick="pickColor('red', this)"></div>
+        <div class="color-dots" id="colorDots">
+          <div class="c-dot active" data-color="gold" style="background:#ffd000" onclick="pickColor('gold', this)"></div>
+          <div class="c-dot" data-color="mint" style="background:#10eba0" onclick="pickColor('mint', this)"></div>
+          <div class="c-dot" data-color="cyan" style="background:#38bdf8" onclick="pickColor('cyan', this)"></div>
+          <div class="c-dot" data-color="red" style="background:#ef4444" onclick="pickColor('red', this)"></div>
         </div>
       </div>
 
@@ -435,7 +493,7 @@
       </div>
 
       <div class="field-gap">
-        <label class="field-lbl">Opsiyonel: Kendi Müziğin (MP3/WAV)</label>
+        <label class="field-lbl">Opsiyonel: Kendi Müziğin (MP3/WAV/M4A, maks 25 MB)</label>
         <div class="upload-row">
           <span id="musicStatus">Varsayılan stüdyo müziği</span>
           <input type="file" accept=".mp3,.wav,.m4a" onchange="uploadAsset(this, 'music')" style="width:165px; font-size:11px; padding:6px;" />
@@ -443,40 +501,74 @@
       </div>
 
       <div class="field-gap">
-        <label class="field-lbl">Opsiyonel: Kendi Video Klibin (MP4/MOV)</label>
+        <label class="field-lbl">Opsiyonel: Kendi Video Klibin (MP4/MOV/WEBM, maks 25 MB)</label>
         <div class="upload-row">
           <span id="clipStatus">Otomatik Pixabay HD Video</span>
-          <input type="file" accept=".mp4,.mov" onchange="uploadAsset(this, 'clip')" style="width:165px; font-size:11px; padding:6px;" />
+          <input type="file" accept=".mp4,.mov,.webm" onchange="uploadAsset(this, 'clip')" style="width:165px; font-size:11px; padding:6px;" />
         </div>
       </div>
 
-      <button class="cta-btn" onclick="closeSettings()">Kaydet ve Kapat</button>
+      <div class="diag-box" id="diagBox"></div>
+
+      <div class="modal-actions">
+        <button class="cta-btn secondary" id="btnTestKeys" onclick="runDiagnostics()">🔌 Anahtarları Test Et</button>
+        <button class="cta-btn" onclick="saveAndCloseSettings()">Kaydet ve Kapat</button>
+      </div>
     </div>
   </div>
 
   <script>
+    const DEFAULT_IDLE_TITLE = 'HD Stüdyo Önizleme';
+    const DEFAULT_IDLE_TEXT = 'Gerçek HD hareketli videolar, minimal yayın grafikleri ve taşmayan dinamik altyazılar burada hazırlanır. Her videoyla birlikte CapCut için MP3 + SRT de çıkar.';
+
     const state = {
-      mode: 'auto', lang: 'en', music: 'energetic', color: 'gold',
+      mode: 'auto',
+      lang: localStorage.getItem('vss_lang') || 'en',
+      music: localStorage.getItem('vss_music') || 'energetic',
+      color: localStorage.getItem('vss_color') || 'gold',
       geminiKey: localStorage.getItem('vss_gemini_key') || '',
-          openrouterKey: localStorage.getItem('vss_or_key') || '',
-          groqKey: localStorage.getItem('vss_groq_key') || '',
+      openrouterKey: localStorage.getItem('vss_or_key') || '',
+      groqKey: localStorage.getItem('vss_groq_key') || '',
       pixabayKey: localStorage.getItem('vss_pixabay_key') || '',
       voice: localStorage.getItem('vss_voice') || 'auto',
       elevenKey: localStorage.getItem('vss_eleven_key') || '',
-      customMusicId: '', customClipId: '',
+      customMusicId: '',
+      customClipId: '',
       hasServerPixabay: false,
+      hasServerAI: false,
+      serverGeminiHint: '',
       lastPrompts: [],
       pollTimer: null,
     };
 
+    function escapeHtml(str) {
+      return String(str || '').replace(/[&<>"']/g, s => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[s]));
+    }
+
+    async function safeJson(res) {
+      const txt = await res.text();
+      try {
+        return JSON.parse(txt);
+      } catch {
+        throw new Error(`Sunucu HTTP ${res.status} döndürdü: ${txt.slice(0, 140)}`);
+      }
+    }
+
     async function init() {
       document.getElementById('modalGeminiKey').value = state.geminiKey;
-          document.getElementById('modalOpenRouterKey').value = state.openrouterKey;
-          document.getElementById('modalGroqKey').value = state.groqKey;
+      document.getElementById('modalOpenRouterKey').value = state.openrouterKey;
+      document.getElementById('modalGroqKey').value = state.groqKey;
       document.getElementById('modalPixabayKey').value = state.pixabayKey;
       document.getElementById('inlinePixabayKey').value = state.pixabayKey;
       document.getElementById('voiceSelect').value = state.voice;
       document.getElementById('elevenKey').value = state.elevenKey;
+
+      pickLang(state.lang);
+      pickMusic(state.music);
+      const colorEl = document.querySelector(`.c-dot[data-color="${state.color}"]`);
+      if (colorEl) pickColor(state.color, colorEl);
 
       const placeholders = [
         ['1. Sahne (Kanca)', 'İlk 3 saniyede dikkat çeken cümle...', 'ocean deep water'],
@@ -496,54 +588,97 @@
       `).join('');
 
       try {
-        const h = await (await fetch('/api/health')).json();
+        const h = await safeJson(await fetch('/api/health'));
         state.hasServerPixabay = !!h.has_server_pixabay_key;
+        state.hasServerAI = !!(h.has_server_ai_key || h.has_server_gemini_key);
+        state.serverGeminiHint = h.server_gemini_hint || '';
       } catch {}
-      updateIndicators();
+      updateIndicators(true);
 
       try {
-        const presets = await (await fetch('/api/presets')).json();
+        const presets = await safeJson(await fetch('/api/presets'));
         document.getElementById('presetGrid').innerHTML = presets.map(p => `
           <div class="preset-card">
             <div>
               <div class="preset-head">
-                <span class="preset-emoji">${p.emoji}</span>
-                <span class="preset-badge">${p.category} • ${p.badge}</span>
+                <span class="preset-emoji">${escapeHtml(p.emoji)}</span>
+                <span class="preset-badge">${escapeHtml(p.category)} • ${escapeHtml(p.badge)}</span>
               </div>
-              <h3>${p.title}</h3>
-              <p>${p.desc}</p>
+              <h3>${escapeHtml(p.title)}</h3>
+              <p>${escapeHtml(p.desc)}</p>
             </div>
             <div class="preset-btns">
-              <button class="preset-run" onclick="generatePreset('${p.id}', 'video')">🎬 HD Video</button>
-              <button class="preset-run kit" onclick="generatePreset('${p.id}', 'kit')">⚡ Ses+SRT</button>
+              <button class="preset-run" onclick="generatePreset('${escapeHtml(p.id)}', 'video')">🎬 HD Video</button>
+              <button class="preset-run kit" onclick="generatePreset('${escapeHtml(p.id)}', 'kit')">⚡ Ses+SRT</button>
             </div>
           </div>
         `).join('');
-      } catch {}
+      } catch {
+        document.getElementById('presetGrid').innerHTML = '<div style="color:#fca5a5;font-size:13px;">Hazır örnekler yüklenemedi.</div>';
+      }
     }
 
-    function updateIndicators() {
+    function updateIndicators(toggleBanner = false) {
       const hasPxb = !!(state.pixabayKey.trim() || state.hasServerPixabay);
-      document.getElementById('pixabayBanner').style.display = hasPxb ? 'none' : 'block';
-      document.getElementById('keyDot').classList.toggle('ok', hasPxb);
+      const hasAI = !!(state.geminiKey.trim() || state.openrouterKey.trim() || state.groqKey.trim() || state.hasServerAI);
+
+      if (toggleBanner) {
+        document.getElementById('pixabayBanner').style.display = hasPxb ? 'none' : 'block';
+      }
+
+      const pAI = document.getElementById('pillAI');
+      pAI.className = 's-pill ' + (hasAI ? 'ok' : 'warn');
+      pAI.textContent = hasAI
+        ? (state.serverGeminiHint && !state.geminiKey ? `AI: hazır (sunucu ${state.serverGeminiHint})` : 'AI: anahtar kayıtlı')
+        : 'AI: anahtar gerekli';
+
+      const pPxb = document.getElementById('pillPixabay');
+      pPxb.className = 's-pill ' + (hasPxb ? 'ok' : 'warn');
+      pPxb.textContent = hasPxb ? 'Pixabay HD: hazır' : 'Pixabay HD: anahtar bekleniyor';
+
+      document.getElementById('keyDot').classList.toggle('ok', hasPxb && hasAI);
+    }
+
+    function saveInlinePixabay() {
+      const val = document.getElementById('inlinePixabayKey').value.trim();
+      syncPixabay(val);
+      updateIndicators(true);
     }
 
     function syncPixabay(val) {
       state.pixabayKey = val.trim();
       localStorage.setItem('vss_pixabay_key', state.pixabayKey);
       document.getElementById('modalPixabayKey').value = state.pixabayKey;
-      document.getElementById('inlinePixabayKey').value = state.pixabayKey;
-      updateIndicators();
+      if (document.activeElement !== document.getElementById('inlinePixabayKey')) {
+        document.getElementById('inlinePixabayKey').value = state.pixabayKey;
+      }
+      updateIndicators(false);
     }
     function syncGemini(val) {
       state.geminiKey = val.trim();
       localStorage.setItem('vss_gemini_key', state.geminiKey);
+      updateIndicators(false);
+    }
+    function syncOpenRouter(val) {
+      state.openrouterKey = val.trim();
+      localStorage.setItem('vss_or_key', state.openrouterKey);
+      updateIndicators(false);
+    }
+    function syncGroq(val) {
+      state.groqKey = val.trim();
+      localStorage.setItem('vss_groq_key', state.groqKey);
+      updateIndicators(false);
     }
     function savePrefs() {
       state.voice = document.getElementById('voiceSelect').value;
       state.elevenKey = document.getElementById('elevenKey').value.trim();
       localStorage.setItem('vss_voice', state.voice);
       localStorage.setItem('vss_eleven_key', state.elevenKey);
+    }
+    function saveAndCloseSettings() {
+      savePrefs();
+      updateIndicators(true);
+      closeSettings();
     }
 
     function switchTab(id, btn) {
@@ -557,13 +692,24 @@
       document.querySelectorAll('.fmt-card').forEach(c => c.classList.remove('active'));
       el.classList.add('active');
     }
-    function pickPill(kind, val, el) {
-      state[kind] = val;
-      el.parentElement.querySelectorAll('.pill-btn').forEach(b => b.classList.remove('active'));
-      el.classList.add('active');
+    function pickLang(val) {
+      state.lang = val === 'tr' ? 'tr' : 'en';
+      localStorage.setItem('vss_lang', state.lang);
+      ['langGroup', 'manualLangGroup'].forEach(gid => {
+        const grp = document.getElementById(gid);
+        if (!grp) return;
+        grp.querySelectorAll('.pill-btn').forEach(b => b.classList.toggle('active', b.dataset.val === state.lang));
+      });
+    }
+    function pickMusic(val) {
+      state.music = val;
+      localStorage.setItem('vss_music', state.music);
+      const grp = document.getElementById('musicGroup');
+      if (grp) grp.querySelectorAll('.pill-btn').forEach(b => b.classList.toggle('active', b.dataset.val === state.music));
     }
     function pickColor(c, el) {
       state.color = c;
+      localStorage.setItem('vss_color', state.color);
       document.querySelectorAll('.c-dot').forEach(d => d.classList.remove('active'));
       el.classList.add('active');
     }
@@ -571,11 +717,51 @@
       document.getElementById('topicInput').value = topic;
       const m = document.querySelector(`.fmt-card[data-mode="${mode}"]`);
       if (m) pickMode(mode, m);
-      const l = document.querySelector(`#langGroup .pill-btn[data-val="${lang}"]`);
-      if (l) pickPill('lang', lang, l);
+      pickLang(lang);
     }
     function openSettings() { document.getElementById('settingsModal').classList.add('open'); }
     function closeSettings() { document.getElementById('settingsModal').classList.remove('open'); }
+
+    async function runDiagnostics() {
+      const btn = document.getElementById('btnTestKeys');
+      const box = document.getElementById('diagBox');
+      btn.disabled = true;
+      btn.textContent = 'Test ediliyor...';
+      box.style.display = 'block';
+      box.innerHTML = 'Bağlantılar test ediliyor...';
+      try {
+        const res = await fetch('/api/test-keys', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            gemini_key: state.geminiKey,
+            openrouter_key: state.openrouterKey,
+            groq_key: state.groqKey,
+            pixabay_key: state.pixabayKey,
+          }),
+        });
+        const data = await safeJson(res);
+        if (!res.ok) throw new Error(data.detail || 'Test başarısız');
+
+        const aiHtml = (data.ai || []).map(r => `
+          <div class="${r.ok ? 'diag-ok' : 'diag-err'}">
+            ${r.ok ? '✅' : '❌'} <b>${escapeHtml(r.provider)}:</b> ${escapeHtml(r.detail)}
+          </div>
+        `).join('');
+        const pxb = data.pixabay || { ok: false, detail: 'Bilinmiyor' };
+        const pxbHtml = `
+          <div class="${pxb.ok ? 'diag-ok' : 'diag-err'}" style="margin-top:6px;">
+            ${pxb.ok ? '✅' : '❌'} <b>Pixabay HD:</b> ${escapeHtml(pxb.detail)}
+          </div>
+        `;
+        box.innerHTML = aiHtml + pxbHtml;
+      } catch (err) {
+        box.innerHTML = `<div class="diag-err">❌ Test hatası: ${escapeHtml(err.message)}</div>`;
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '🔌 Anahtarları Test Et';
+      }
+    }
 
     async function uploadAsset(input, kind) {
       const file = input.files[0];
@@ -585,22 +771,38 @@
       const el = document.getElementById(kind === 'music' ? 'musicStatus' : 'clipStatus');
       el.textContent = 'Yükleniyor...';
       try {
-        const data = await (await fetch('/api/upload', { method: 'POST', body: fd })).json();
+        const res = await fetch('/api/upload', { method: 'POST', body: fd });
+        const data = await safeJson(res);
+        if (!res.ok) {
+          el.textContent = '❌ ' + (data.detail || 'Yükleme hatası');
+          return;
+        }
         if (kind === 'music') state.customMusicId = data.file_id;
         else state.customClipId = data.file_id;
-        el.textContent = '✅ ' + data.filename;
-      } catch { el.textContent = 'Yükleme başarısız'; }
+        el.textContent = '✅ ' + (data.filename || file.name);
+      } catch (err) {
+        el.textContent = '❌ ' + (err.message || 'Yükleme başarısız');
+      }
     }
 
     function setBusy(b) {
-      document.querySelectorAll('.cta-btn, .preset-run').forEach(x => x.disabled = b);
+      document.querySelectorAll('.cta-btn, .preset-run').forEach(x => {
+        if (x.id !== 'btnTestKeys') x.disabled = b;
+      });
+    }
+    function resetIdleText() {
+      document.getElementById('phoneIdleIco').textContent = '📱';
+      document.getElementById('phoneIdleTitle').textContent = DEFAULT_IDLE_TITLE;
+      document.getElementById('phoneIdleText').textContent = DEFAULT_IDLE_TEXT;
     }
     function showLoading() {
       document.getElementById('errBox').style.display = 'none';
       document.getElementById('downloadStack').style.display = 'none';
       document.getElementById('promptsCard').style.display = 'none';
       document.getElementById('phoneIdle').style.display = 'none';
+      document.getElementById('phoneVideo').pause();
       document.getElementById('phoneVideo').style.display = 'none';
+      resetIdleText();
       document.getElementById('phoneLoading').style.display = 'block';
       updateProgress(1, 5, 'Başlatılıyor...');
     }
@@ -620,6 +822,7 @@
     function showError(msg) {
       setBusy(false);
       document.getElementById('phoneLoading').style.display = 'none';
+      resetIdleText();
       document.getElementById('phoneIdle').style.display = 'block';
       const eb = document.getElementById('errBox');
       eb.textContent = '⚠️ ' + msg;
@@ -627,15 +830,26 @@
     }
     function copyAllPrompts() {
       const txt = state.lastPrompts.map(p => `Sahne ${p.scene}:\nSes: ${p.narration}\nPrompt: ${p.ai_prompt}`).join('\n\n');
-      navigator.clipboard.writeText(txt);
-      alert('Tüm sahne promptları kopyalandı!');
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(txt)
+          .then(() => alert('Tüm sahne promptları kopyalandı!'))
+          .catch(() => prompt('Aşağıdan kopyala:', txt));
+      } else {
+        prompt('Aşağıdan kopyala:', txt);
+      }
     }
 
     async function pollJob(jobId) {
       if (state.pollTimer) clearInterval(state.pollTimer);
       state.pollTimer = setInterval(async () => {
         try {
-          const data = await (await fetch('/api/status/' + jobId)).json();
+          const res = await fetch('/api/status/' + jobId);
+          const data = await safeJson(res);
+          if (!res.ok) {
+            clearInterval(state.pollTimer);
+            showError(data.detail || 'İş durumu okunamadı.');
+            return;
+          }
           if (data.status === 'running') {
             updateProgress(data.step || 1, data.progress || 10, data.message || 'Hazırlanıyor...');
           } else if (data.status === 'done') {
@@ -652,20 +866,23 @@
               dlV.href = data.download_url;
               dlV.style.display = 'block';
             } else {
+              document.getElementById('phoneIdleIco').textContent = '✅';
+              document.getElementById('phoneIdleTitle').textContent = 'Prodüksiyon Kiti Hazır!';
+              document.getElementById('phoneIdleText').textContent = 'Aşağıdan temiz ses (MP3) ve CapCut altyazını (SRT) indirip kendi kliplerinle birleştirebilirsin.';
               document.getElementById('phoneIdle').style.display = 'block';
-              document.querySelector('#phoneIdle h3').textContent = '✅ Prodüksiyon Kiti Hazır!';
-              document.querySelector('#phoneIdle p').textContent = 'Aşağıdan temiz ses (MP3) ve CapCut altyazını (SRT) indirip kendi kliplerinle birleştirebilirsin.';
               dlV.style.display = 'none';
             }
 
-            if (data.audio_url) { document.getElementById('dlAudio').href = data.audio_url; document.getElementById('dlAudio').style.display = 'block'; }
-            if (data.srt_url) { document.getElementById('dlSrt').href = data.srt_url; document.getElementById('dlSrt').style.display = 'block'; }
+            const dlA = document.getElementById('dlAudio');
+            const dlS = document.getElementById('dlSrt');
+            if (data.audio_url) { dlA.href = data.audio_url; dlA.style.display = 'block'; } else { dlA.style.display = 'none'; }
+            if (data.srt_url) { dlS.href = data.srt_url; dlS.style.display = 'block'; } else { dlS.style.display = 'none'; }
             document.getElementById('downloadStack').style.display = 'flex';
 
             if (data.prompts && data.prompts.length) {
               state.lastPrompts = data.prompts;
               document.getElementById('promptsList').innerHTML = data.prompts.map(p => `
-                <div class="prompt-item"><b>Sahne ${p.scene} (${p.stock_query})</b>${p.ai_prompt}</div>
+                <div class="prompt-item"><b>Sahne ${p.scene} (${escapeHtml(p.stock_query)})</b>${escapeHtml(p.ai_prompt)}</div>
               `).join('');
               document.getElementById('promptsCard').style.display = 'block';
             }
@@ -673,9 +890,9 @@
             clearInterval(state.pollTimer);
             showError(data.error || 'İşlem sırasında hata oluştu.');
           }
-        } catch {
+        } catch (err) {
           clearInterval(state.pollTimer);
-          showError('Sunucu bağlantısı koptu. Sayfayı yenileyip tekrar deneyin.');
+          showError(err.message || 'Sunucu bağlantısı koptu. Sayfayı yenileyip tekrar deneyin.');
         }
       }, 1200);
     }
@@ -689,15 +906,17 @@
           method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             topic, mode: state.mode, language: state.lang, output_type: outputType,
-            gemini_key: state.geminiKey, openrouter_key: state.openrouterKey, groq_key: state.groqKey, pixabay_key: state.pixabayKey,
-            voice: state.voice, music_vibe: state.music, highlight_color: state.color,
+            gemini_key: state.geminiKey, openrouter_key: state.openrouterKey, groq_key: state.groqKey,
+            pixabay_key: state.pixabayKey, voice: state.voice, music_vibe: state.music, highlight_color: state.color,
             elevenlabs_key: state.elevenKey, custom_music_id: state.customMusicId, custom_clip_id: state.customClipId,
           }),
         });
-        const data = await res.json();
+        const data = await safeJson(res);
         if (!res.ok) return showError(data.detail || 'Başlatılamadı.');
         pollJob(data.job_id);
-      } catch { showError('İstek gönderilemedi.'); }
+      } catch (err) {
+        showError(err.message || 'İstek gönderilemedi.');
+      }
     }
 
     async function generatePreset(presetId, outputType) {
@@ -711,10 +930,12 @@
             elevenlabs_key: state.elevenKey, custom_music_id: state.customMusicId, custom_clip_id: state.customClipId,
           }),
         });
-        const data = await res.json();
+        const data = await safeJson(res);
         if (!res.ok) return showError(data.detail || 'Başlatılamadı.');
         pollJob(data.job_id);
-      } catch { showError('İstek gönderilemedi.'); }
+      } catch (err) {
+        showError(err.message || 'İstek gönderilemedi.');
+      }
     }
 
     async function generateManual(outputType) {
@@ -736,10 +957,12 @@
             elevenlabs_key: state.elevenKey, custom_music_id: state.customMusicId, custom_clip_id: state.customClipId,
           }),
         });
-        const data = await res.json();
+        const data = await safeJson(res);
         if (!res.ok) return showError(data.detail || 'Başlatılamadı.');
         pollJob(data.job_id);
-      } catch { showError('İstek gönderilemedi.'); }
+      } catch (err) {
+        showError(err.message || 'İstek gönderilemedi.');
+      }
     }
 
     init();
