@@ -15,6 +15,7 @@ from engine import (
     generate_ai_script,
     render_kit_only,
     render_video,
+    search_media_candidates,
     slugify,
 )
 
@@ -25,13 +26,14 @@ OUTPUT_DIR = DATA_DIR / "output"
 UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
 OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
-ALLOWED_UPLOAD_EXTS = {".mp3", ".wav", ".m4a", ".mp4", ".mov", ".webm"}
+ALLOWED_UPLOAD_EXTS = {".mp3", ".wav", ".m4a", ".mp4", ".mov", ".webm", ".jpg", ".jpeg", ".png", ".webp"}
 MAX_UPLOAD_BYTES = 25 * 1024 * 1024  # 25 MB safe cap for Render Free 512 MB RAM
 MAX_JOBS_KEPT = 30
 
-app = FastAPI(title="Viral Shorts Studio v5.1")
+app = FastAPI(title="Viral Shorts Studio v5.5")
 
 JOBS: dict[str, dict[str, Any]] = {}
+JOB_SCRIPTS: dict[str, dict[str, Any]] = {}
 JOBS_LOCK = threading.Lock()
 
 
@@ -47,11 +49,15 @@ class AutoRequest(BaseModel):
     pexels_key: str = ""
     voice: str = "auto"
     music_vibe: str = "energetic"
-    highlight_color: str = "gold"
+    highlight_color: str = "auto"
     elevenlabs_key: str = ""
     elevenlabs_voice: str = ""
     custom_music_id: str = ""
     custom_clip_id: str = ""
+    visual_mode: str = "auto"
+    visual_theme: str = "auto"
+    transition_style: str = "dynamic"
+    series_tag_override: str = ""
 
 
 class PresetRequest(BaseModel):
@@ -61,11 +67,15 @@ class PresetRequest(BaseModel):
     pexels_key: str = ""
     voice: str = "auto"
     music_vibe: str = "energetic"
-    highlight_color: str = "gold"
+    highlight_color: str = "auto"
     elevenlabs_key: str = ""
     elevenlabs_voice: str = ""
     custom_music_id: str = ""
     custom_clip_id: str = ""
+    visual_mode: str = "auto"
+    visual_theme: str = "auto"
+    transition_style: str = "dynamic"
+    series_tag_override: str = ""
 
 
 class ManualScene(BaseModel):
@@ -73,6 +83,8 @@ class ManualScene(BaseModel):
     visual: str = ""
     badge: str = ""
     country: str = ""
+    media_id: str = ""
+    media_url: str = ""
 
 
 class ManualRequest(BaseModel):
@@ -85,11 +97,15 @@ class ManualRequest(BaseModel):
     pexels_key: str = ""
     voice: str = "auto"
     music_vibe: str = "energetic"
-    highlight_color: str = "gold"
+    highlight_color: str = "auto"
     elevenlabs_key: str = ""
     elevenlabs_voice: str = ""
     custom_music_id: str = ""
     custom_clip_id: str = ""
+    visual_mode: str = "auto"
+    visual_theme: str = "auto"
+    transition_style: str = "dynamic"
+    series_tag_override: str = ""
 
 
 class TestKeysRequest(BaseModel):
@@ -97,6 +113,38 @@ class TestKeysRequest(BaseModel):
     openrouter_key: str = ""
     groq_key: str = ""
     pixabay_key: str = ""
+
+
+class SearchMediaRequest(BaseModel):
+    query: str
+    context_hint: str = ""
+    pixabay_key: str = ""
+    language: str = "en"
+
+
+class SceneOverride(BaseModel):
+    index: int
+    custom_url: str = ""
+    upload_id: str = ""
+    query: str = ""
+
+
+class RerenderRequest(BaseModel):
+    job_id: str
+    overrides: list[SceneOverride]
+    pixabay_key: str = ""
+    pexels_key: str = ""
+    voice: str = "auto"
+    music_vibe: str = "energetic"
+    highlight_color: str = "auto"
+    elevenlabs_key: str = ""
+    elevenlabs_voice: str = ""
+    custom_music_id: str = ""
+    custom_clip_id: str = ""
+    visual_mode: str = "auto"
+    visual_theme: str = "auto"
+    transition_style: str = "dynamic"
+    series_tag_override: str = ""
 
 
 def _pick_voice(voice_choice: str, lang: str) -> str:
@@ -134,6 +182,7 @@ def _start_background(job_id: str, worker_fn):
             oldest = next(iter(JOBS))
             if JOBS[oldest].get("status") != "running":
                 JOBS.pop(oldest, None)
+                JOB_SCRIPTS.pop(oldest, None)
         JOBS[job_id] = {
             "status": "running",
             "step": 1,
@@ -144,6 +193,8 @@ def _start_background(job_id: str, worker_fn):
             "audio_url": None,
             "srt_url": None,
             "prompts": [],
+            "scenes_meta": [],
+            "can_edit_scenes": False,
             "error": None,
         }
 
@@ -164,7 +215,19 @@ def _start_background(job_id: str, worker_fn):
                 audio_url=f"/api/download/{a_path.name}" if a_path else None,
                 srt_url=f"/api/download/{s_path.name}" if s_path else None,
                 prompts=res.get("prompts") or [],
+                scenes_meta=res.get("scenes_meta") or [],
+                can_edit_scenes=bool(res.get("script")),
+                theme_used=res.get("theme_used", ""),
+                palette_used=res.get("palette_used", ""),
+                series_tag_used=res.get("series_tag_used", ""),
+                transitions_used=res.get("transitions_used") or [],
             )
+            if res.get("script"):
+                with JOBS_LOCK:
+                    JOB_SCRIPTS[job_id] = {
+                        "script": res["script"],
+                        "lang": res["script"].get("lang", "en"),
+                    }
         except Exception as exc:
             _update_job(
                 job_id,
@@ -200,7 +263,7 @@ def health():
     pxb_key = os.getenv("PIXABAY_API_KEY", "").strip()
     return {
         "ok": True,
-        "version": "5.1",
+        "version": "5.5",
         "has_server_gemini_key": bool(g_key),
         "has_server_openrouter_key": bool(or_key),
         "has_server_groq_key": bool(gr_key),
@@ -300,6 +363,10 @@ def api_generate_auto(req: AutoRequest):
             elevenlabs_key=req.elevenlabs_key, elevenlabs_voice=req.elevenlabs_voice,
             custom_music=_resolve_upload(req.custom_music_id),
             fallback_clip=_resolve_upload(req.custom_clip_id),
+            visual_mode=req.visual_mode if req.visual_mode in ("auto", "photo", "stock") else "auto",
+            visual_theme=req.visual_theme,
+            transition_style=req.transition_style,
+            series_tag_override=req.series_tag_override,
             progress_cb=cb,
         )
 
@@ -338,6 +405,10 @@ def api_generate_preset(req: PresetRequest):
             elevenlabs_key=req.elevenlabs_key, elevenlabs_voice=req.elevenlabs_voice,
             custom_music=_resolve_upload(req.custom_music_id),
             fallback_clip=_resolve_upload(req.custom_clip_id),
+            visual_mode=req.visual_mode if req.visual_mode in ("auto", "photo", "stock") else "auto",
+            visual_theme=req.visual_theme,
+            transition_style=req.transition_style,
+            series_tag_override=req.series_tag_override,
             progress_cb=cb,
         )
 
@@ -358,9 +429,15 @@ def api_generate_manual(req: ManualRequest):
     scenes_payload = []
     for idx, sc in enumerate(valid_scenes):
         vis = (sc.visual.strip() or "cinematic nature")
+        resolved_m = _resolve_upload(sc.media_id) if sc.media_id else None
+        is_img = bool(resolved_m and Path(resolved_m).suffix.lower() in {".jpg", ".jpeg", ".png", ".webp"})
         scenes_payload.append({
             "narration": sc.text.strip(),
             "stock_query": vis,
+            "entity_query": vis,
+            "custom_url": sc.media_url.strip(),
+            "local_image": resolved_m if is_img else None,
+            "local_clip": resolved_m if (resolved_m and not is_img) else None,
             "ai_prompt": f"Cinematic vertical 9:16 footage of {vis}, 4k sharp lighting",
             "badge": sc.badge.strip(),
             "country": sc.country.strip(),
@@ -399,6 +476,10 @@ def api_generate_manual(req: ManualRequest):
             elevenlabs_key=req.elevenlabs_key, elevenlabs_voice=req.elevenlabs_voice,
             custom_music=_resolve_upload(req.custom_music_id),
             fallback_clip=_resolve_upload(req.custom_clip_id),
+            visual_mode=req.visual_mode if req.visual_mode in ("auto", "photo", "stock") else "auto",
+            visual_theme=req.visual_theme,
+            transition_style=req.transition_style,
+            series_tag_override=req.series_tag_override,
             progress_cb=cb,
         )
 
@@ -429,3 +510,100 @@ def api_download(filename: str):
     if not p.is_file():
         raise HTTPException(status_code=404, detail="Dosya bulunamadı.")
     return FileResponse(p, filename=p.name, media_type=_media_type_for(p.name))
+
+
+@app.post("/api/search-media")
+def api_search_media(req: SearchMediaRequest):
+    q = req.query.strip()
+    if not q:
+        raise HTTPException(status_code=400, detail="Arama kelimesi boş.")
+    items = search_media_candidates(
+        query=q,
+        context_hint=req.context_hint.strip(),
+        pixabay_key=req.pixabay_key,
+        lang="tr" if req.language == "tr" else "en",
+        limit=12,
+    )
+    return {"items": items}
+
+
+@app.post("/api/rerender")
+def api_rerender(req: RerenderRequest):
+    import copy
+
+    with JOBS_LOCK:
+        saved = JOB_SCRIPTS.get(req.job_id)
+    if not saved:
+        raise HTTPException(status_code=404, detail="Önceki senaryo bellekte bulunamadı (sunucu yeniden başlamış olabilir). Yeniden üret.")
+
+    script = copy.deepcopy(saved["script"])
+    scenes = script.get("scenes") or []
+    lang = "tr" if saved.get("lang") == "tr" else "en"
+
+    for ov in req.overrides:
+        if 0 <= ov.index < len(scenes):
+            sc = scenes[ov.index]
+            if ov.query.strip():
+                sc["entity_query"] = ov.query.strip()
+                sc["stock_query"] = ov.query.strip()
+            if ov.upload_id.strip():
+                rp = _resolve_upload(ov.upload_id.strip())
+                if rp:
+                    ext = Path(rp).suffix.lower()
+                    if ext in {".jpg", ".jpeg", ".png", ".webp"}:
+                        sc["local_image"] = rp
+                        sc["local_clip"] = None
+                        sc["custom_url"] = ""
+                    else:
+                        sc["local_clip"] = rp
+                        sc["local_image"] = None
+                        sc["custom_url"] = ""
+            elif ov.custom_url.strip():
+                sc["custom_url"] = ov.custom_url.strip()
+                sc["local_image"] = None
+                sc["local_clip"] = None
+
+    jid = f"re_{uuid.uuid4().hex[:8]}"
+
+    def worker(job_id: str) -> dict:
+        def cb(step, pct, msg):
+            _update_job(job_id, step=step, progress=pct, message=msg)
+
+        out_id = f"{slugify(script.get('title') or 'video')[:24]}_{job_id[-6:]}"
+        voice = _pick_voice(req.voice, lang)
+        return render_video(
+            job=script, data_dir=DATA_DIR, out_id=out_id,
+            voice=voice, lang=lang, music_vibe=req.music_vibe,
+            highlight_color=req.highlight_color,
+            pixabay_key=req.pixabay_key, pexels_key=req.pexels_key,
+            elevenlabs_key=req.elevenlabs_key, elevenlabs_voice=req.elevenlabs_voice,
+            custom_music=_resolve_upload(req.custom_music_id),
+            fallback_clip=_resolve_upload(req.custom_clip_id),
+            visual_mode=req.visual_mode if req.visual_mode in ("auto", "photo", "stock") else "auto",
+            visual_theme=req.visual_theme,
+            transition_style=req.transition_style,
+            series_tag_override=req.series_tag_override,
+            progress_cb=cb,
+        )
+
+    _start_background(jid, worker)
+    return {"job_id": jid}
+
+
+@app.get("/api/asset-preview/{filename}")
+def api_asset_preview(filename: str):
+    safe = Path(filename).name
+    for folder in (DATA_DIR / "assets" / "photos", UPLOADS_DIR):
+        p = folder / safe
+        if p.is_file():
+            ext = p.suffix.lower()
+            if ext in (".jpg", ".jpeg"):
+                mt = "image/jpeg"
+            elif ext == ".png":
+                mt = "image/png"
+            elif ext == ".webp":
+                mt = "image/webp"
+            else:
+                continue
+            return FileResponse(p, media_type=mt)
+    raise HTTPException(status_code=404, detail="Önizleme bulunamadı.")

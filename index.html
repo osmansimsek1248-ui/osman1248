@@ -263,6 +263,48 @@
     .upload-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; background: #0b0e17; border: 1px dashed var(--border-strong); border-radius: 12px; padding: 10px 12px; font-size: 12px; color: var(--muted); }
     .modal-actions { display: grid; grid-template-columns: 1fr 1.2fr; gap: 10px; margin-top: 8px; }
     @media (max-width: 520px) { .modal-actions { grid-template-columns: 1fr; } }
+
+    .scenes-editor {
+      width: 100%; max-width: 330px; display: none; background: var(--panel);
+      border: 1px solid var(--border-strong); border-radius: 16px; padding: 14px;
+    }
+    .scenes-editor-head {
+      display: flex; justify-content: space-between; align-items: center;
+      font-size: 12px; font-weight: 700; color: #f2c96b; margin-bottom: 10px;
+    }
+    .sc-edit-row {
+      display: grid; grid-template-columns: 44px 1fr; gap: 10px; align-items: start;
+      background: #0b0e17; border: 1px solid var(--border); border-radius: 12px; padding: 9px; margin-bottom: 8px;
+    }
+    .sc-thumb {
+      width: 44px; height: 58px; border-radius: 8px; object-fit: cover;
+      background: #171c2d; border: 1px solid var(--border-strong); display: grid; place-items: center; font-size: 18px;
+    }
+    .sc-meta-title { font-size: 12px; font-weight: 700; color: var(--text); margin-bottom: 2px; }
+    .sc-meta-sub { font-size: 10.5px; color: var(--muted); margin-bottom: 6px; }
+    .sc-actions { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 6px; }
+    .sc-mini-btn {
+      background: var(--panel-2); color: #e2e8f0; border: 1px solid var(--border-strong);
+      border-radius: 8px; padding: 4px 8px; font-size: 10.5px; font-weight: 600; cursor: pointer;
+    }
+    .sc-mini-btn:hover { border-color: #f2c96b; color: #fff; }
+    .sc-url-inp { font-size: 11px !important; padding: 6px 8px !important; border-radius: 8px !important; }
+    .picker-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 12px; }
+    @media (max-width: 520px) { .picker-grid { grid-template-columns: repeat(2, 1fr); } }
+    .pick-card {
+      background: #0b0e17; border: 1px solid var(--border); border-radius: 12px; overflow: hidden;
+      cursor: pointer; transition: 0.15s; text-align: left; color: var(--text); padding: 0;
+    }
+    .pick-card:hover { border-color: #f2c96b; transform: translateY(-2px); }
+    .pick-card img { width: 100%; height: 120px; object-fit: cover; display: block; background: #141926; }
+    .pick-card-meta { padding: 6px 8px; font-size: 10px; color: var(--muted); line-height: 1.3; }
+    .pick-card-meta b { display: block; color: #f2c96b; font-size: 10px; margin-bottom: 2px; }
+    .man-media-row { display: grid; grid-template-columns: 1fr auto; gap: 6px; margin-top: 6px; align-items: center; }
+    .man-file-lbl {
+      display: inline-block; background: var(--panel-2); color: #e2e8f0; border: 1px solid var(--border-strong);
+      border-radius: 9px; padding: 6px 10px; font-size: 11px; font-weight: 600; cursor: pointer; white-space: nowrap;
+    }
+
   </style>
 </head>
 <body>
@@ -270,7 +312,7 @@
   <header>
     <div class="brand">
       <div class="brand-logo">🎬</div>
-      <div><h1>Viral Shorts Studio <span>HD v5.1</span></h1></div>
+      <div><h1>Viral Shorts Studio <span>HD v5.5</span></h1></div>
     </div>
     <button class="settings-btn" onclick="openSettings()">
       <span class="key-dot" id="keyDot"></span>
@@ -342,6 +384,46 @@
           </div>
         </div>
 
+        <div class="row-2">
+          <div>
+            <label class="field-lbl">Kart Teması (Kutucuk Tasarımı)</label>
+            <select id="themeSelect" onchange="pickVisualTheme(this.value)">
+              <option value="auto">✨ Otomatik (Her Videoda Farklı)</option>
+              <option value="editorial_obsidian">Obsidian Cam (Lüks Yayın)</option>
+              <option value="magazine_minimal">Minimal Dergi (Kutusuz)</option>
+              <option value="broadcast_split">Yayın Şeridi (Spor / Haber)</option>
+              <option value="luxe_framed">Lüks Çerçeve (Butik / Yılbaşı)</option>
+              <option value="neon_cyber">Tech HUD (Köşe Çerçeveli)</option>
+            </select>
+          </div>
+          <div>
+            <label class="field-lbl">Geçiş Efekti</label>
+            <select id="transitionSelect" onchange="pickTransition(this.value)">
+              <option value="dynamic">⚡ Dinamik (Karışık xfade)</option>
+              <option value="cinematic">🎬 Sinematik (Yumuşak)</option>
+              <option value="punchy">🔥 Enerjik (Hızlı / Zoom)</option>
+              <option value="clean">✨ Sade (Kaydırmalı)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="field-gap">
+          <label class="field-lbl">Üst Etiket (Boşsa Otomatik — "TOP 5" Yerine Konuya Özel)</label>
+          <input type="text" id="tagOverrideInput" placeholder="Otomatik (ör. HOLIDAY EDIT, PITCH LEGENDS, GARAGE VAULT)" oninput="saveTagOverride(this.value)" />
+        </div>
+
+        <div class="field-gap">
+          <label class="field-lbl">Görsel Kaynağı</label>
+          <div class="pill-group" id="visualModeGroup">
+            <button class="pill-btn active" data-val="auto" onclick="pickVisualMode('auto')">✨ Otomatik (Önerilen)</button>
+            <button class="pill-btn" data-val="photo" onclick="pickVisualMode('photo')">📸 Gerçek Fotoğraf</button>
+            <button class="pill-btn" data-val="stock" onclick="pickVisualMode('stock')">🎥 Stok Video</button>
+          </div>
+          <div style="font-size:11.5px; color:var(--muted); margin-top:6px; line-height:1.4;">
+            Her video konuya göre farklı kart tasarımı, renk paleti, üst etiket ve dinamik xfade geçişleriyle üretilir. Kişiler/modeller için çok dilli Wikipedia/Wikimedia, genel sahneler için filigransız Pixabay HD film kullanılır.
+          </div>
+        </div>
+
         <div class="cta-row">
           <button class="cta-btn" id="btnAuto" onclick="generateAuto('video')">🎬 HD Video Oluştur (MP4)</button>
           <button class="cta-btn secondary" id="btnAutoKit" onclick="generateAuto('kit')">⚡ Sadece Ses + SRT (CapCut)</button>
@@ -377,9 +459,11 @@
             </div>
           </div>
           <div>
-            <label class="field-lbl">Not</label>
-            <div style="font-size:12px; color:var(--muted); padding:10px 4px; line-height:1.4;">
-              Pixabay arama kutusuna kısa İngilizce kelime yaz (ör. <i>rainforest jaguar</i>).
+            <label class="field-lbl">Görsel Kaynağı</label>
+            <div class="pill-group" id="manualVisualModeGroup">
+              <button class="pill-btn active" data-val="auto" onclick="pickVisualMode('auto')">✨ Oto</button>
+              <button class="pill-btn" data-val="photo" onclick="pickVisualMode('photo')">📸 Foto</button>
+              <button class="pill-btn" data-val="stock" onclick="pickVisualMode('stock')">🎥 Video</button>
             </div>
           </div>
         </div>
@@ -408,7 +492,7 @@
           <div class="steps-list">
             <div class="step-item" id="st1"><span>○</span> 1. Senaryo & Zamanlama</div>
             <div class="step-item" id="st2"><span>○</span> 2. HD Stok Video & Seslendirme</div>
-            <div class="step-item" id="st3"><span>○</span> 3. Dinamik Altyazı (ASS + SRT)</div>
+            <div class="step-item" id="st3"><span>○</span> 3. xfade Geçiş & Altyazı (ASS + SRT)</div>
             <div class="step-item" id="st4"><span>○</span> 4. Final Çıktılar</div>
           </div>
         </div>
@@ -422,6 +506,15 @@
           <a id="dlAudio" class="kit-btn" href="#" download>🎙️ Temiz Ses (MP3)</a>
           <a id="dlSrt" class="kit-btn" href="#" download>💬 Altyazı (SRT)</a>
         </div>
+      </div>
+
+      <div class="scenes-editor" id="scenesEditor">
+        <div class="scenes-editor-head">
+          <span>🖼️ Sahne Görsellerini Değiştir</span>
+          <span style="font-size:10px;color:var(--muted);">Aynı sesle yeniden üret</span>
+        </div>
+        <div id="scenesEditorList"></div>
+        <button class="cta-btn" id="btnRerender" style="margin-top:6px;padding:12px 14px;font-size:13px;" onclick="rerenderWithOverrides()">✨ Seçili Görsellerle Yeniden Üret</button>
       </div>
 
       <div class="prompts-card" id="promptsCard">
@@ -480,10 +573,11 @@
       <div class="field-gap">
         <label class="field-lbl">Altyazı Vurgu Rengi</label>
         <div class="color-dots" id="colorDots">
-          <div class="c-dot active" data-color="gold" style="background:#ffd000" onclick="pickColor('gold', this)"></div>
-          <div class="c-dot" data-color="mint" style="background:#10eba0" onclick="pickColor('mint', this)"></div>
-          <div class="c-dot" data-color="cyan" style="background:#38bdf8" onclick="pickColor('cyan', this)"></div>
-          <div class="c-dot" data-color="red" style="background:#ef4444" onclick="pickColor('red', this)"></div>
+          <div class="c-dot active" data-color="auto" title="Otomatik (temaya göre)" style="background:conic-gradient(#f2c96b,#34d399,#60c6fa,#e5485d,#f2c96b)" onclick="pickColor('auto', this)"></div>
+          <div class="c-dot" data-color="gold" style="background:#f2c96b" onclick="pickColor('gold', this)"></div>
+          <div class="c-dot" data-color="mint" style="background:#34d399" onclick="pickColor('mint', this)"></div>
+          <div class="c-dot" data-color="cyan" style="background:#60c6fa" onclick="pickColor('cyan', this)"></div>
+          <div class="c-dot" data-color="red" style="background:#e13048" onclick="pickColor('red', this)"></div>
         </div>
       </div>
 
@@ -517,6 +611,24 @@
     </div>
   </div>
 
+  <!-- CANDIDATE MEDIA PICKER MODAL -->
+  <div class="modal-backdrop" id="pickerModal" onclick="if(event.target===this) closePicker()">
+    <div class="modal" style="max-width:600px;">
+      <div class="modal-head">
+        <h2>🔍 Alternatif Görsel / Video Seç</h2>
+        <button class="close-btn" onclick="closePicker()">✕</button>
+      </div>
+      <div class="inline-key-row">
+        <input type="text" id="pickerQuery" placeholder="Kişi adı, model veya İngilizce arama..." />
+        <button class="inline-save-btn" onclick="searchCandidates()">Ara</button>
+      </div>
+      <div id="pickerHint" style="font-size:11.5px;color:var(--muted);margin-top:8px;">
+        Wikipedia, Wikimedia Commons ve (anahtar varsa) Pixabay üzerinden filigransız sonuçlar listelenir.
+      </div>
+      <div id="pickerGrid" class="picker-grid"></div>
+    </div>
+  </div>
+
   <script>
     const DEFAULT_IDLE_TITLE = 'HD Stüdyo Önizleme';
     const DEFAULT_IDLE_TEXT = 'Gerçek HD hareketli videolar, minimal yayın grafikleri ve taşmayan dinamik altyazılar burada hazırlanır. Her videoyla birlikte CapCut için MP3 + SRT de çıkar.';
@@ -525,7 +637,11 @@
       mode: 'auto',
       lang: localStorage.getItem('vss_lang') || 'en',
       music: localStorage.getItem('vss_music') || 'energetic',
-      color: localStorage.getItem('vss_color') || 'gold',
+      visualMode: localStorage.getItem('vss_visual_mode') || 'auto',
+      color: localStorage.getItem('vss_color') || 'auto',
+      visualTheme: localStorage.getItem('vss_theme') || 'auto',
+      transitionStyle: localStorage.getItem('vss_transition') || 'dynamic',
+      tagOverride: '',
       geminiKey: localStorage.getItem('vss_gemini_key') || '',
       openrouterKey: localStorage.getItem('vss_or_key') || '',
       groqKey: localStorage.getItem('vss_groq_key') || '',
@@ -538,6 +654,11 @@
       hasServerAI: false,
       serverGeminiHint: '',
       lastPrompts: [],
+      lastJobId: '',
+      scenesMeta: [],
+      sceneOverrides: {},
+      manualMediaIds: {},
+      pickerSceneIdx: -1,
       pollTimer: null,
     };
 
@@ -567,6 +688,9 @@
 
       pickLang(state.lang);
       pickMusic(state.music);
+      pickVisualMode(state.visualMode);
+      document.getElementById('themeSelect').value = state.visualTheme;
+      document.getElementById('transitionSelect').value = state.transitionStyle;
       const colorEl = document.querySelector(`.c-dot[data-color="${state.color}"]`);
       if (colorEl) pickColor(state.color, colorEl);
 
@@ -581,8 +705,15 @@
           <div class="scene-box-head">${p[0]}</div>
           <div class="scene-inputs">
             <input type="text" id="ms_txt_${i}" placeholder="${p[1]}" />
-            <input type="text" id="ms_vis_${i}" placeholder="İngilizce video araması (${p[2]})" />
+            <input type="text" id="ms_vis_${i}" placeholder="Kişi adı veya İngilizce arama (${p[2]})" />
             <input type="text" id="ms_bdg_${i}" placeholder="Rozet" />
+          </div>
+          <div class="man-media-row">
+            <input type="text" id="ms_url_${i}" class="sc-url-inp" placeholder="Opsiyonel: doğrudan görsel URL (https://...)" />
+            <label class="man-file-lbl" id="ms_lbl_${i}">
+              📁 Foto/Video
+              <input type="file" accept=".jpg,.jpeg,.png,.webp,.mp4,.mov,.webm" style="display:none;" onchange="uploadManualSceneMedia(this, ${i})" />
+            </label>
           </div>
         </div>
       `).join('');
@@ -701,6 +832,26 @@
         grp.querySelectorAll('.pill-btn').forEach(b => b.classList.toggle('active', b.dataset.val === state.lang));
       });
     }
+    function pickVisualMode(val) {
+      state.visualMode = (val === 'photo' || val === 'stock') ? val : 'auto';
+      localStorage.setItem('vss_visual_mode', state.visualMode);
+      ['visualModeGroup', 'manualVisualModeGroup'].forEach(gid => {
+        const grp = document.getElementById(gid);
+        if (!grp) return;
+        grp.querySelectorAll('.pill-btn').forEach(b => b.classList.toggle('active', b.dataset.val === state.visualMode));
+      });
+    }
+    function pickVisualTheme(val) {
+      state.visualTheme = val || 'auto';
+      localStorage.setItem('vss_theme', state.visualTheme);
+    }
+    function pickTransition(val) {
+      state.transitionStyle = val || 'dynamic';
+      localStorage.setItem('vss_transition', state.transitionStyle);
+    }
+    function saveTagOverride(val) {
+      state.tagOverride = val.trim();
+    }
     function pickMusic(val) {
       state.music = val;
       localStorage.setItem('vss_music', state.music);
@@ -799,6 +950,7 @@
       document.getElementById('errBox').style.display = 'none';
       document.getElementById('downloadStack').style.display = 'none';
       document.getElementById('promptsCard').style.display = 'none';
+      document.getElementById('scenesEditor').style.display = 'none';
       document.getElementById('phoneIdle').style.display = 'none';
       document.getElementById('phoneVideo').pause();
       document.getElementById('phoneVideo').style.display = 'none';
@@ -879,6 +1031,16 @@
             if (data.srt_url) { dlS.href = data.srt_url; dlS.style.display = 'block'; } else { dlS.style.display = 'none'; }
             document.getElementById('downloadStack').style.display = 'flex';
 
+            state.lastJobId = jobId;
+            if (data.can_edit_scenes && data.scenes_meta && data.scenes_meta.length) {
+              state.scenesMeta = data.scenes_meta;
+              const tagInfo = data.series_tag_used ? ` • ${data.series_tag_used}` : '';
+              const trCount = (data.transitions_used || []).length;
+              document.querySelector('.scenes-editor-head span:last-child').textContent = `${data.theme_used || 'auto'}${tagInfo}${trCount ? ` • ${trCount} geçiş` : ''}`;
+              state.sceneOverrides = {};
+              renderScenesEditor();
+              document.getElementById('scenesEditor').style.display = 'block';
+            }
             if (data.prompts && data.prompts.length) {
               state.lastPrompts = data.prompts;
               document.getElementById('promptsList').innerHTML = data.prompts.map(p => `
@@ -907,7 +1069,7 @@
           body: JSON.stringify({
             topic, mode: state.mode, language: state.lang, output_type: outputType,
             gemini_key: state.geminiKey, openrouter_key: state.openrouterKey, groq_key: state.groqKey,
-            pixabay_key: state.pixabayKey, voice: state.voice, music_vibe: state.music, highlight_color: state.color,
+            pixabay_key: state.pixabayKey, voice: state.voice, music_vibe: state.music, highlight_color: state.color, visual_mode: state.visualMode, visual_theme: state.visualTheme, transition_style: state.transitionStyle, series_tag_override: state.tagOverride,
             elevenlabs_key: state.elevenKey, custom_music_id: state.customMusicId, custom_clip_id: state.customClipId,
           }),
         });
@@ -926,7 +1088,7 @@
           method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             preset_id: presetId, output_type: outputType, pixabay_key: state.pixabayKey,
-            voice: state.voice, music_vibe: state.music, highlight_color: state.color,
+            voice: state.voice, music_vibe: state.music, highlight_color: state.color, visual_mode: state.visualMode, visual_theme: state.visualTheme, transition_style: state.transitionStyle, series_tag_override: state.tagOverride,
             elevenlabs_key: state.elevenKey, custom_music_id: state.customMusicId, custom_clip_id: state.customClipId,
           }),
         });
@@ -944,6 +1106,8 @@
         text: document.getElementById('ms_txt_' + i).value.trim(),
         visual: document.getElementById('ms_vis_' + i).value.trim(),
         badge: document.getElementById('ms_bdg_' + i).value.trim(),
+        media_id: state.manualMediaIds[i] || '',
+        media_url: (document.getElementById('ms_url_' + i)?.value || '').trim(),
       })).filter(s => s.text);
       if (!scenes.length) return showError('En az 1 sahne metni doldurmalısın.');
       setBusy(true); showLoading();
@@ -953,12 +1117,164 @@
           body: JSON.stringify({
             title, category: document.getElementById('mCat').value.trim() || 'STORY',
             language: state.lang, output_type: outputType, scenes, pixabay_key: state.pixabayKey,
-            voice: state.voice, music_vibe: state.music, highlight_color: state.color,
+            voice: state.voice, music_vibe: state.music, highlight_color: state.color, visual_mode: state.visualMode, visual_theme: state.visualTheme, transition_style: state.transitionStyle, series_tag_override: state.tagOverride,
             elevenlabs_key: state.elevenKey, custom_music_id: state.customMusicId, custom_clip_id: state.customClipId,
           }),
         });
         const data = await safeJson(res);
         if (!res.ok) return showError(data.detail || 'Başlatılamadı.');
+        pollJob(data.job_id);
+      } catch (err) {
+        showError(err.message || 'İstek gönderilemedi.');
+      }
+    }
+
+
+    async function uploadManualSceneMedia(input, idx) {
+      const file = input.files[0];
+      if (!file) return;
+      const lbl = document.getElementById('ms_lbl_' + idx);
+      lbl.textContent = 'Yükleniyor...';
+      const fd = new FormData();
+      fd.append('file', file);
+      try {
+        const res = await fetch('/api/upload', { method: 'POST', body: fd });
+        const data = await safeJson(res);
+        if (!res.ok) { lbl.textContent = '❌ Hata'; return; }
+        state.manualMediaIds[idx] = data.file_id;
+        lbl.textContent = '✅ ' + (data.filename || file.name).slice(0, 14);
+      } catch {
+        lbl.textContent = '❌ Hata';
+      }
+    }
+
+    function renderScenesEditor() {
+      const list = document.getElementById('scenesEditorList');
+      list.innerHTML = state.scenesMeta.map(sc => {
+        const ov = state.sceneOverrides[sc.index] || {};
+        const thumbUrl = ov.thumb || (sc.preview_file ? `/api/asset-preview/${encodeURIComponent(sc.preview_file)}` : '');
+        const thumbEl = thumbUrl
+          ? `<img class="sc-thumb" src="${escapeHtml(thumbUrl)}" alt="" />`
+          : `<div class="sc-thumb">${sc.media_type === 'video' ? '🎥' : '🖼️'}</div>`;
+        const statusTxt = ov.label ? `✅ Yeni: ${ov.label}` : `${sc.source || 'Otomatik'} • ${sc.query}`;
+        return `
+          <div class="sc-edit-row">
+            ${thumbEl}
+            <div>
+              <div class="sc-meta-title">${sc.rank_badge ? escapeHtml(sc.rank_badge) + ' ' : ''}${escapeHtml(sc.label)}</div>
+              <div class="sc-meta-sub" id="sc_sub_${sc.index}">${escapeHtml(statusTxt)}</div>
+              <div class="sc-actions">
+                <button class="sc-mini-btn" onclick="openPicker(${sc.index})">🔍 Alternatif Bul</button>
+                <label class="sc-mini-btn">📁 Yükle<input type="file" accept=".jpg,.jpeg,.png,.webp,.mp4,.mov,.webm" style="display:none;" onchange="uploadSceneOverride(this, ${sc.index})" /></label>
+              </div>
+              <input type="text" class="sc-url-inp" placeholder="veya görsel URL yapıştır..." value="${escapeHtml(ov.custom_url || '')}" oninput="setSceneUrlOverride(${sc.index}, this.value)" />
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function setSceneUrlOverride(idx, val) {
+      if (!state.sceneOverrides[idx]) state.sceneOverrides[idx] = {};
+      state.sceneOverrides[idx].custom_url = val.trim();
+      state.sceneOverrides[idx].upload_id = '';
+      if (val.trim()) state.sceneOverrides[idx].label = 'URL görseli';
+    }
+
+    async function uploadSceneOverride(input, idx) {
+      const file = input.files[0];
+      if (!file) return;
+      const sub = document.getElementById('sc_sub_' + idx);
+      if (sub) sub.textContent = 'Yükleniyor...';
+      const fd = new FormData();
+      fd.append('file', file);
+      try {
+        const res = await fetch('/api/upload', { method: 'POST', body: fd });
+        const data = await safeJson(res);
+        if (!res.ok) { if (sub) sub.textContent = '❌ ' + (data.detail || 'Yüklenemedi'); return; }
+        const localThumb = file.type && file.type.startsWith('image/') ? URL.createObjectURL(file) : '';
+        state.sceneOverrides[idx] = { upload_id: data.file_id, custom_url: '', label: (data.filename || file.name).slice(0, 20), thumb: localThumb };
+        renderScenesEditor();
+      } catch {
+        if (sub) sub.textContent = '❌ Yükleme hatası';
+      }
+    }
+
+    function openPicker(idx) {
+      const sc = state.scenesMeta.find(x => x.index === idx);
+      if (!sc) return;
+      state.pickerSceneIdx = idx;
+      document.getElementById('pickerQuery').value = sc.query || sc.label || '';
+      document.getElementById('pickerGrid').innerHTML = '';
+      document.getElementById('pickerModal').classList.add('open');
+      searchCandidates();
+    }
+    function closePicker() { document.getElementById('pickerModal').classList.remove('open'); }
+
+    async function searchCandidates() {
+      const q = document.getElementById('pickerQuery').value.trim();
+      const grid = document.getElementById('pickerGrid');
+      if (!q) return;
+      const sc = state.scenesMeta.find(x => x.index === state.pickerSceneIdx) || {};
+      grid.innerHTML = '<div style="grid-column:1/-1;font-size:12px;color:var(--muted);padding:16px 0;">Aranıyor...</div>';
+      try {
+        const res = await fetch('/api/search-media', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ query: q, context_hint: sc.context_hint || '', pixabay_key: state.pixabayKey, language: state.lang }),
+        });
+        const data = await safeJson(res);
+        if (!res.ok) { grid.innerHTML = `<div style="grid-column:1/-1;color:#fca5a5;font-size:12px;">${escapeHtml(data.detail || 'Arama başarısız')}</div>`; return; }
+        const items = data.items || [];
+        if (!items.length) {
+          grid.innerHTML = '<div style="grid-column:1/-1;font-size:12px;color:var(--muted);padding:16px 0;">Sonuç bulunamadı. Farklı bir İngilizce/Türkçe isim dene.</div>';
+          return;
+        }
+        window.__pickerItems = items;
+        grid.innerHTML = items.map((it, k) => `
+          <button type="button" class="pick-card" onclick="selectPickedCandidate(${k})">
+            <img src="${escapeHtml(it.thumb || '')}" alt="" loading="lazy" />
+            <div class="pick-card-meta"><b>${escapeHtml(it.source)}${it.type === 'video' ? ' • HD' : ''}</b>${escapeHtml(it.title)}</div>
+          </button>
+        `).join('');
+      } catch (err) {
+        grid.innerHTML = `<div style="grid-column:1/-1;color:#fca5a5;font-size:12px;">${escapeHtml(err.message)}</div>`;
+      }
+    }
+
+    function selectPickedCandidate(k) {
+      const it = (window.__pickerItems || [])[k];
+      if (!it || state.pickerSceneIdx < 0) return;
+      state.sceneOverrides[state.pickerSceneIdx] = {
+        custom_url: it.url,
+        upload_id: '',
+        thumb: it.thumb || it.url,
+        label: it.source,
+      };
+      renderScenesEditor();
+      closePicker();
+    }
+
+    async function rerenderWithOverrides() {
+      if (!state.lastJobId) return showError('Önce bir video üret.');
+      const overrides = Object.entries(state.sceneOverrides).map(([k, v]) => ({
+        index: parseInt(k, 10),
+        custom_url: v.custom_url || '',
+        upload_id: v.upload_id || '',
+      })).filter(o => o.custom_url || o.upload_id);
+      if (!overrides.length) return showError('Önce en az bir sahnede farklı görsel seç veya yükle.');
+      setBusy(true); showLoading();
+      try {
+        const res = await fetch('/api/rerender', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            job_id: state.lastJobId, overrides,
+            pixabay_key: state.pixabayKey, voice: state.voice, music_vibe: state.music,
+            highlight_color: state.color, visual_mode: state.visualMode, visual_theme: state.visualTheme, transition_style: state.transitionStyle, series_tag_override: state.tagOverride,
+            elevenlabs_key: state.elevenKey, custom_music_id: state.customMusicId, custom_clip_id: state.customClipId,
+          }),
+        });
+        const data = await safeJson(res);
+        if (!res.ok) return showError(data.detail || 'Yeniden üretim başlatılamadı.');
         pollJob(data.job_id);
       } catch (err) {
         showError(err.message || 'İstek gönderilemedi.');
