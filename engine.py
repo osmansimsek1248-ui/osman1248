@@ -37,7 +37,7 @@ X264_LOW_RAM = [
 ]
 
 HEADERS = {
-    "User-Agent": "ViralShortsStudio/5.5 (https://osman1248.onrender.com; media-studio)"
+    "User-Agent": "ViralShortsStudio/5.7 (https://osman1248.onrender.com; media-studio)"
 }
 
 # Editorial Luxury Broadcast Color Palette (v5.4)
@@ -136,7 +136,7 @@ VISUAL_THEMES = (
 
 TRANSITION_POOLS = {
     "dynamic": ("smoothleft", "zoomin", "circleopen", "smoothup", "slideleft", "diagtl", "wipeleft", "smoothright"),
-    "cinematic": ("fade", "dissolve", "zoomin", "fadeblack", "smoothup", "smoothleft"),
+    "cinematic": ("fade", "smoothup", "smoothleft", "zoomin", "fadeblack", "smoothright"),
     "punchy": ("zoomin", "slideleft", "circleopen", "slideright", "wipeup", "diagtl"),
     "clean": ("smoothleft", "smoothright", "fade", "smoothup"),
 }
@@ -614,20 +614,109 @@ def _gen_beat(path: Path, bpm: int, chord_roots: list[float], kick_steps: set[in
     gc.collect()
 
 
-def ensure_audio_assets(data_dir: Path, music_vibe: str = "energetic", custom_music: str | None = None) -> dict:
+def _gen_whoosh_soft(path: Path):
+    """Gentle warm breeze transition for documentary & emotional videos (no harsh static burst)."""
+    dur = 0.48
+    t = np.linspace(0, dur, int(SR * dur), endpoint=False, dtype=np.float32)
+    noise = np.random.default_rng(17).normal(0, 1, len(t)).astype(np.float32)
+    env = np.sin(np.pi * (t / dur)) ** 2.1
+    warm = _lowpass(noise, 680) - _lowpass(noise, 140)
+    pad = np.sin(2 * np.pi * (110.0 * np.exp(-1.1 * t)) * t) * np.exp(-4.5 * t) * 0.28
+    sig = (warm * env * 1.15) + pad
+    pan_l = np.linspace(0.95, 0.72, len(t), dtype=np.float32)
+    pan_r = np.linspace(0.72, 0.95, len(t), dtype=np.float32)
+    _save_wav(path, np.stack([sig * pan_l, sig * pan_r], axis=1) * 0.72)
+
+
+def _gen_ambient_score(
+    path: Path,
+    chords_hz: list[list[float]],
+    bar_sec: float = 4.6,
+    pluck_notes_hz: list[float] | None = None,
+    seed: int = 404,
+):
+    """Warm cinematic ambient score: detuned stereo pads, breathing swell, soft felt-piano plucks (zero dry drums)."""
+    n_bars = len(chords_hz)
+    duration_sec = n_bars * bar_sec
+    n_samples = int(SR * duration_sec)
+    mix_l = np.zeros(n_samples, dtype=np.float32)
+    mix_r = np.zeros(n_samples, dtype=np.float32)
+
+    for b_idx, chord in enumerate(chords_hz):
+        ov_sec = 0.8
+        s0 = max(0, int((b_idx * bar_sec - (ov_sec * 0.4 if b_idx > 0 else 0.0)) * SR))
+        s1 = min(n_samples, int(((b_idx + 1) * bar_sec + ov_sec * 0.6) * SR))
+        seg_n = s1 - s0
+        if seg_n <= 0:
+            continue
+        lt = np.linspace(0, seg_n / SR, seg_n, endpoint=False, dtype=np.float32)
+        seg_dur = seg_n / SR
+        fade_in = np.minimum(1.0, lt / 1.15)
+        fade_out = np.minimum(1.0, (seg_dur - lt) / 1.25)
+        env = (fade_in * fade_out) ** 1.35
+        swell = 0.72 + 0.28 * np.sin(2 * np.pi * lt / max(seg_dur, 1.0) - np.pi / 2)
+
+        pad_l = np.zeros(seg_n, dtype=np.float32)
+        pad_r = np.zeros(seg_n, dtype=np.float32)
+        for ni, f in enumerate(chord):
+            d = 1.003 + 0.001 * (ni % 2)
+            w_l = np.sin(2 * np.pi * f * lt) + 0.30 * np.sin(2 * np.pi * (f / d) * lt)
+            w_r = np.sin(2 * np.pi * f * lt) + 0.30 * np.sin(2 * np.pi * (f * d) * lt)
+            weight = 0.42 if ni == 0 else (0.24 / max(1, len(chord) - 1) * 2.0)
+            pad_l += w_l * weight
+            pad_r += w_r * weight
+
+        sub = np.sin(2 * np.pi * (chord[0] * 0.5) * lt) * 0.26
+        mix_l[s0:s1] += (pad_l + sub) * env * swell * 0.42
+        mix_r[s0:s1] += (pad_r + sub) * env * swell * 0.42
+
+        if pluck_notes_hz:
+            for p_i in range(2):
+                p_freq = pluck_notes_hz[(b_idx * 2 + p_i) % len(pluck_notes_hz)]
+                p_start = int((b_idx * bar_sec + (0.65 if p_i == 0 else bar_sec * 0.52)) * SR)
+                p_len = min(int(2.4 * SR), n_samples - p_start)
+                if p_len > 100:
+                    pt = np.linspace(0, p_len / SR, p_len, endpoint=False, dtype=np.float32)
+                    p_env = (1.0 - np.exp(-26.0 * pt)) * np.exp(-2.1 * pt)
+                    tone = (
+                        np.sin(2 * np.pi * p_freq * pt) * 0.68
+                        + np.sin(2 * np.pi * (p_freq * 2.0) * pt) * 0.14
+                    ) * p_env * 0.19
+                    pan = 0.65 if p_i == 0 else 1.25
+                    mix_l[p_start:p_start + p_len] += tone * pan
+                    mix_r[p_start:p_start + p_len] += tone * (2.0 - pan)
+
+    mix_l = _lowpass(mix_l, 2200)
+    mix_r = _lowpass(mix_r, 2200)
+    _save_wav(path, np.tanh(np.stack([mix_l, mix_r], axis=1) * 0.92))
+    del mix_l, mix_r
+    gc.collect()
+
+
+def ensure_audio_assets(
+    data_dir: Path,
+    music_vibe: str = "energetic",
+    narration_tone: str = "auto",
+    custom_music: str | None = None,
+) -> dict:
     sfx_dir = data_dir / "assets" / "sfx"
     music_dir = data_dir / "assets" / "music"
     sfx_dir.mkdir(parents=True, exist_ok=True)
     music_dir.mkdir(parents=True, exist_ok=True)
 
+    calm_mood = music_vibe in ("documentary", "emotional") or narration_tone in ("cinematic", "warm")
     files = {
-        "whoosh": sfx_dir / "whoosh_v5.wav",
+        "whoosh": sfx_dir / ("whoosh_soft_v6.wav" if calm_mood else "whoosh_v5.wav"),
         "impact": sfx_dir / "impact_v5.wav",
         "tick": sfx_dir / "tick_v5.wav",
         "reveal": sfx_dir / "reveal_v5.wav",
     }
-    if not files["whoosh"].exists():
-        _gen_whoosh(files["whoosh"])
+    if calm_mood:
+        if not files["whoosh"].exists():
+            _gen_whoosh_soft(files["whoosh"])
+    else:
+        if not files["whoosh"].exists():
+            _gen_whoosh(files["whoosh"])
     if not files["impact"].exists():
         _gen_impact(files["impact"])
     if not files["tick"].exists():
@@ -635,14 +724,44 @@ def ensure_audio_assets(data_dir: Path, music_vibe: str = "energetic", custom_mu
     if not files["reveal"].exists():
         _gen_reveal(files["reveal"])
 
-    vibes = {
-        "energetic": (music_dir / "beat_energetic_v5.wav", 124, [73.42, 73.42, 58.27, 65.41], {0, 6, 8, 14}, 101),
-        "documentary": (music_dir / "beat_documentary_v5.wav", 96, [65.41, 55.00, 58.27, 49.00], {0, 10}, 202),
-        "tech": (music_dir / "beat_tech_v5.wav", 112, [82.41, 73.42, 65.41, 73.42], {0, 4, 8, 12}, 303),
-    }
-    m_path, bpm, roots, kicks, seed = vibes.get(music_vibe, vibes["energetic"])
-    if not m_path.exists():
-        _gen_beat(m_path, bpm=bpm, chord_roots=roots, kick_steps=kicks, seed=seed)
+    if music_vibe == "emotional" or (music_vibe == "documentary" and narration_tone == "cinematic"):
+        m_path = music_dir / "ambient_emo_v6.wav"
+        if not m_path.exists():
+            _gen_ambient_score(
+                m_path,
+                chords_hz=[
+                    [110.00, 164.81, 220.00, 261.63],
+                    [87.31, 130.81, 174.61, 220.00],
+                    [130.81, 196.00, 246.94, 329.63],
+                    [98.00, 146.83, 196.00, 246.94],
+                ],
+                bar_sec=4.6,
+                pluck_notes_hz=[523.25, 659.25, 587.33, 440.00, 659.25, 523.25, 493.88, 392.00],
+                seed=505,
+            )
+    elif music_vibe == "documentary":
+        m_path = music_dir / "ambient_doc_v6.wav"
+        if not m_path.exists():
+            _gen_ambient_score(
+                m_path,
+                chords_hz=[
+                    [73.42, 110.00, 174.61, 220.00],
+                    [116.54, 174.61, 220.00, 293.66],
+                    [87.31, 130.81, 174.61, 220.00],
+                    [130.81, 196.00, 261.63, 329.63],
+                ],
+                bar_sec=4.4,
+                pluck_notes_hz=[440.00, 523.25, 587.33, 440.00, 523.25, 659.25, 587.33, 392.00],
+                seed=404,
+            )
+    else:
+        vibes = {
+            "energetic": (music_dir / "beat_energetic_v5.wav", 124, [73.42, 73.42, 58.27, 65.41], {0, 6, 8, 14}, 101),
+            "tech": (music_dir / "beat_tech_v5.wav", 112, [82.41, 73.42, 65.41, 73.42], {0, 4, 8, 12}, 303),
+        }
+        m_path, bpm, roots, kicks, seed = vibes.get(music_vibe, vibes["energetic"])
+        if not m_path.exists():
+            _gen_beat(m_path, bpm=bpm, chord_roots=roots, kick_steps=kicks, seed=seed)
 
     files["music"] = Path(custom_music) if (custom_music and Path(custom_music).exists()) else m_path
     gc.collect()
@@ -1093,6 +1212,79 @@ def _download_custom_url_media(url: str, photos_dir: Path, clips_dir: Path) -> t
     return None, ""
 
 
+
+def _google_images_free_search(query: str, limit: int = 8) -> list[dict]:
+    """
+    Best-effort free Google Images HTML/JSON extraction (no Serper/paid API).
+    Returns candidate dicts with source/type/title/thumb/url; may return [] if blocked/CAPTCHA.
+    """
+    q = (query or "").strip()
+    if not q:
+        return []
+    out: list[dict] = []
+    seen: set[str] = set()
+    try:
+        url = "https://www.google.com/search"
+        params = {"q": q, "tbm": "isch", "hl": "en", "safe": "active"}
+        hdrs = {
+            "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+            "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+            "Accept-Language": "en-US,en;q=0.9,tr;q=0.8",
+        }
+        resp = requests.get(url, params=params, headers=hdrs, timeout=9)
+        if resp.status_code != 200:
+            return []
+        html = resp.text or ""
+        if "sorry/index" in html or "unusual traffic" in html.lower():
+            return []
+        # Extract direct image URLs inside Google Images script blocks
+        raw_urls = re.findall(r'\["\'](https?://[^"\']+?\.(?:jpe?g|png|webp))(?:\?[^"\']*)?\["\']', html, flags=re.I)
+        for u in raw_urls:
+            low = u.lower()
+            if "gstatic.com" in low or "google.com" in low or "encrypted-tbn" in low:
+                continue
+            if any(bw in low for bw in BAD_ENTITY_IMAGE_WORDS):
+                continue
+            if u in seen:
+                continue
+            seen.add(u)
+            out.append({"source": "Google Görseller", "type": "image", "title": q[:55], "thumb": u, "url": u})
+            if len(out) >= limit:
+                break
+    except Exception:
+        return []
+    return out
+
+
+def _openverse_search(query: str, limit: int = 8) -> list[dict]:
+    """Free, no-API-key CC image search via Openverse."""
+    q = (query or "").strip()
+    if not q:
+        return []
+    out: list[dict] = []
+    try:
+        resp = requests.get(
+            "https://api.openverse.org/v1/images/",
+            params={"q": q[:80], "page_size": min(max(limit, 4), 16)},
+            headers=HEADERS,
+            timeout=9,
+        )
+        if resp.status_code != 200:
+            return []
+        for it in (resp.json().get("results") or []):
+            u = it.get("url") or ""
+            th = it.get("thumbnail") or u
+            title = str(it.get("title") or q)[:55]
+            low = (u + " " + title).lower()
+            if not u or any(bw in low for bw in BAD_ENTITY_IMAGE_WORDS):
+                continue
+            out.append({"source": "Openverse", "type": "image", "title": title, "thumb": th, "url": u})
+            if len(out) >= limit:
+                break
+    except Exception:
+        return []
+    return out
+
 def search_media_candidates(query: str, context_hint: str = "", pixabay_key: str = "", lang: str = "en", limit: int = 12) -> list[dict]:
     """Returns real, watermark-free candidate photos & videos for the interactive Scene Media Picker."""
     clean_q = (query or "").strip()
@@ -1221,6 +1413,18 @@ def search_media_candidates(query: str, context_hint: str = "", pixabay_key: str
         except Exception:
             pass
 
+    if len(results) < limit:
+        for gi in _google_images_free_search(clean_q, limit=6):
+            _add(gi)
+            if len(results) >= limit:
+                break
+
+    if len(results) < limit:
+        for ov in _openverse_search(clean_q, limit=6):
+            _add(ov)
+            if len(results) >= limit:
+                break
+
     return results[:limit]
 
 
@@ -1315,23 +1519,61 @@ def _wikimedia_photo_clean(
     return None
 
 
-def _pixabay_find_video_candidates(query: str, api_key: str, used_ids: set[str]) -> tuple[list[str], str | None]:
-    """Pixabay real-film HD video search: excludes cartoons, animations, vectors & low-relevance hits."""
+HABITAT_CONFLICT_GROUPS = [
+    (
+        ("forest", "woodland", "mushroom", "mushrooms", "fungi", "fungus", "mycelium", "moss", "jungle", "pine", "oak", "bark", "orman", "mantar"),
+        ("beach", "ocean", "sea", "coast", "coastal", "seaside", "cliff", "wave", "waves", "surf", "island", "desert", "dune", "office", "traffic", "city", "car", "highway", "airplane"),
+    ),
+    (
+        ("desert", "canyon", "dune", "sahara", "sand"),
+        ("snow", "winter", "glacier", "ice", "ocean", "wave", "office", "city"),
+    ),
+    (
+        ("snow", "winter", "arctic", "glacier", "blizzard", "kar"),
+        ("beach", "palm", "tropical", "desert", "summer", "surf"),
+    ),
+    (
+        ("ocean", "underwater", "coral", "whale", "dolphin", "sea", "submarine", "okyanus", "deniz"),
+        ("desert", "mountain", "office", "forest", "city", "car"),
+    ),
+    (
+        ("space", "galaxy", "nebula", "planet", "astronaut", "rocket", "uzay"),
+        ("forest", "beach", "kitchen", "car", "city", "office"),
+    ),
+]
+
+
+def _habitat_conflict_penalty(query_blob: str, tags_low: str) -> int:
+    """Heavily penalizes mismatched biomes (e.g. ocean cliff root for a forest mushroom video)."""
+    q_fold = _ascii_fold(query_blob)
+    pen = 0
+    for triggers, banned in HABITAT_CONFLICT_GROUPS:
+        if any(re.search(rf"\b{re.escape(tr)}\b", q_fold) for tr in triggers):
+            for bw in banned:
+                if not re.search(rf"\b{re.escape(bw)}\b", q_fold) and re.search(rf"\b{re.escape(bw)}\b", tags_low):
+                    pen += 14
+    return min(pen, 42)
+
+
+def _pixabay_find_video_candidates(
+    query: str,
+    api_key: str,
+    used_ids: set[str],
+    topic_context: str = "",
+) -> tuple[list[str], str | None]:
+    """Pixabay real-film HD video search with strict primary-noun matching & habitat conflict penalty."""
     if not api_key or not query:
         return [], None
 
     q_words = [_ascii_fold(w) for w in re.sub(r"[^a-zA-Z0-9\s]", " ", query).split() if len(w) > 2]
+    ctx_blob = f"{query} {topic_context}".strip()
+    ctx_words = [w for w in {_ascii_fold(x) for x in re.sub(r"[^a-zA-Z0-9\s]", " ", topic_context).split() if len(x) > 3} if w not in q_words]
+
     for q in _build_query_variants(query):
         try:
             resp = requests.get(
                 "https://pixabay.com/api/videos/",
-                params={
-                    "key": api_key,
-                    "q": q[:90],
-                    "video_type": "film",
-                    "per_page": 15,
-                    "safesearch": "true",
-                },
+                params={"key": api_key, "q": q[:90], "video_type": "film", "per_page": 20, "safesearch": "true"},
                 headers=HEADERS,
                 timeout=12,
             )
@@ -1368,12 +1610,18 @@ def _pixabay_find_video_candidates(query: str, api_key: str, used_ids: set[str])
                 if not urls:
                     continue
 
+                q_matches = sum(1 for kw in q_words if kw in tags_low)
+                c_matches = sum(1 for cw in ctx_words[:6] if cw in tags_low)
                 score = 0
                 if hid not in used_ids:
                     score += 12
-                score += sum(1 for kw in q_words if kw in tags_low) * 5
+                score += q_matches * 7
+                score += min(c_matches, 3) * 4
+                if q_words and q_matches == 0:
+                    score -= 18
+                score -= _habitat_conflict_penalty(ctx_blob, tags_low)
                 if best_vh > best_vw:
-                    score += 7
+                    score += 6
                 if max(best_vw, best_vh) >= 1280:
                     score += 3
                 elif max(best_vw, best_vh) < 640:
@@ -1384,7 +1632,9 @@ def _pixabay_find_video_candidates(query: str, api_key: str, used_ids: set[str])
 
             if scored:
                 scored.sort(key=lambda x: x[0], reverse=True)
-                _, hid, urls = scored[0]
+                best_score, hid, urls = scored[0]
+                if best_score < -4:
+                    continue
                 used_ids.add(hid)
                 return urls, hid
         except Exception:
@@ -1420,15 +1670,22 @@ def _pexels_find_video_url(query: str, api_key: str, used_ids: set[str]) -> tupl
     return None, None
 
 
-def _pixabay_find_photo(query: str, api_key: str, cache_dir: Path, used_ids: set[str]) -> Path | None:
+def _pixabay_find_photo(
+    query: str,
+    api_key: str,
+    cache_dir: Path,
+    used_ids: set[str],
+    topic_context: str = "",
+) -> Path | None:
     if not api_key or not query:
         return None
     q_words = [_ascii_fold(w) for w in re.sub(r"[^a-zA-Z0-9\s]", " ", query).split() if len(w) > 2]
+    ctx_blob = f"{query} {topic_context}".strip()
     for q in _build_query_variants(query):
         try:
             resp = requests.get(
                 "https://pixabay.com/api/",
-                params={"key": api_key, "q": q[:90], "image_type": "photo", "orientation": "vertical", "per_page": 12, "safesearch": "true"},
+                params={"key": api_key, "q": q[:90], "image_type": "photo", "orientation": "vertical", "per_page": 16, "safesearch": "true"},
                 headers=HEADERS,
                 timeout=12,
             )
@@ -1443,12 +1700,17 @@ def _pixabay_find_photo(query: str, api_key: str, cache_dir: Path, used_ids: set
                 tags_low = _ascii_fold(str(h.get("tags") or ""))
                 if any(bt in tags_low for bt in BAD_STOCK_TAGS):
                     continue
-                score = sum(1 for kw in q_words if kw in tags_low) * 4
+                q_matches = sum(1 for kw in q_words if kw in tags_low)
+                score = q_matches * 6 - _habitat_conflict_penalty(ctx_blob, tags_low)
+                if q_words and q_matches == 0:
+                    score -= 10
                 url = h.get("largeImageURL") or h.get("webformatURL")
                 if url:
                     scored.append((score, hid, url))
             scored.sort(key=lambda x: x[0], reverse=True)
-            for _, hid, url in scored[:2]:
+            for sc_v, hid, url in scored[:2]:
+                if sc_v < -4:
+                    continue
                 raw = _download_bytes(url, timeout=12, max_bytes=6_000_000)
                 if raw:
                     out = cache_dir / f"{hid}.jpg"
@@ -1764,6 +2026,7 @@ def fetch_scene_video(
     prefer_entity_photo: bool = False,
     entity_query: str = "",
     context_hint: str = "",
+    topic_context: str = "",
     lang: str = "en",
     layout_mode: str = "card",
     accent_rgb: tuple[int, int, int] = (52, 211, 153),
@@ -1829,7 +2092,7 @@ def fetch_scene_video(
     media_tag = "none"
     v_src = ""
     if pixabay_key:
-        urls, vid = _pixabay_find_video_candidates(query, pixabay_key, used)
+        urls, vid = _pixabay_find_video_candidates(query, pixabay_key, used, topic_context=topic_context)
         if urls and vid:
             raw_path = clips_dir / f"pxb_{vid}.mp4"
             if not (raw_path.exists() and raw_path.stat().st_size > 20_000):
@@ -1862,7 +2125,7 @@ def fetch_scene_video(
             _rec(v_src, "video")
             return seg
 
-    photo = _pixabay_find_photo(query, pixabay_key, photos_dir, used) if pixabay_key else None
+    photo = _pixabay_find_photo(query, pixabay_key, photos_dir, used, topic_context=topic_context) if pixabay_key else None
     src_lbl = "Pixabay Foto"
     if photo is None and not prefer_entity_photo:
         eq = (entity_query or query or "").strip()
@@ -1878,6 +2141,18 @@ def fetch_scene_video(
             _rec(src_lbl, "image", photo)
             return kb
 
+    # v5.7: Last-resort free Google Images / Openverse photo before static gradient
+    for cand in (_google_images_free_search(query, limit=4) + _openverse_search(query, limit=4)):
+        raw = _download_bytes(cand.get("url") or "", timeout=10, max_bytes=6_000_000)
+        if raw:
+            p_cand = photos_dir / f"gfree_{scene_index}_{hashlib.md5((cand.get('url') or '').encode()).hexdigest()[:8]}.jpg"
+            saved = _save_valid_photo_bytes(raw, p_cand, min_w=360, min_h=280)
+            if saved:
+                kb = _render_photo_segment(clips_dir, saved, dur, scene_index, layout_mode, accent_rgb)
+                if kb:
+                    _rec(cand.get("source") or "Google Görseller", "image", saved)
+                    return kb
+
     _rec("Stüdyo Arkaplan", "fallback")
     fb = clips_dir / f"grad_{scene_index}_{int(dur * 10)}.mp4"
     return _make_cinematic_gradient_fallback(fb, dur, scene_index)
@@ -1886,13 +2161,111 @@ def fetch_scene_video(
 # ---------------------------------------------------------
 # Voice (Free Edge-TTS v6/v7 Compatible + Optional ElevenLabs)
 # ---------------------------------------------------------
-async def _edge_tts(text: str, out_mp3: Path, voice: str, rate: str = "+6%") -> list[dict]:
+def _resolve_tts_prosody(
+    voice_choice: str,
+    lang: str,
+    music_vibe: str = "energetic",
+    narration_tone: str = "auto",
+    is_climax: bool = False,
+) -> tuple[str, str, str]:
+    """Selects expressive voice + natural rate & pitch matched to emotion/mood."""
+    tone = (narration_tone or "auto").strip().lower()
+    if tone == "auto":
+        if music_vibe == "emotional":
+            tone = "cinematic"
+        elif music_vibe == "documentary":
+            tone = "documentary"
+        elif music_vibe == "tech":
+            tone = "curious"
+        else:
+            tone = "energetic"
+
+    vc = (voice_choice or "auto").strip()
+    if not vc or vc == "auto":
+        if lang == "tr":
+            vc = "tr-TR-EmelNeural" if tone == "warm" else "tr-TR-AhmetNeural"
+        else:
+            if tone in ("cinematic", "documentary"):
+                vc = "en-US-ChristopherNeural"
+            elif tone == "warm":
+                vc = "en-US-EmmaNeural"
+            elif tone == "curious":
+                vc = "en-GB-RyanNeural"
+            else:
+                vc = "en-US-AndrewNeural"
+
+    if tone == "cinematic":
+        rate, pitch = ("-6%", "-4Hz") if is_climax else ("-4%", "-3Hz")
+    elif tone == "documentary":
+        rate, pitch = ("-4%", "-3Hz") if is_climax else ("-2%", "-2Hz")
+    elif tone == "warm":
+        rate, pitch = ("-3%", "+0Hz") if is_climax else ("-1%", "+1Hz")
+    elif tone == "curious":
+        rate, pitch = ("+0%", "-1Hz") if is_climax else ("+2%", "+0Hz")
+    else:
+        rate, pitch = ("+3%", "+1Hz") if is_climax else ("+5%", "+1Hz")
+    return vc, rate, pitch
+
+
+def _align_sentence_breaks(words: list[dict], source_text: str) -> list[dict]:
+    """Transfers sentence/clause endings from source narration onto WordBoundary tokens."""
+    if not words or not source_text:
+        return words
+    src_tokens = [t.strip() for t in re.split(r"\s+", source_text.strip()) if t.strip()]
+    if not src_tokens:
+        return words
+
+    def _clean(tok: str) -> str:
+        return _ascii_fold(re.sub(r"[^a-zA-Z0-9çğıöşüÇĞİÖŞÜ]+", "", tok))
+
+    src_clean = [_clean(t) for t in src_tokens]
+    si = 0
+    for w in words:
+        wc = _clean(w.get("word", ""))
+        if not wc:
+            continue
+        matched = -1
+        for k in range(si, min(si + 4, len(src_tokens))):
+            if src_clean[k] == wc or (len(wc) >= 3 and wc in src_clean[k]):
+                matched = k
+                break
+        if matched >= 0:
+            raw_t = src_tokens[matched]
+            if raw_t.endswith((".", "!", "?", ":", "…")) or "…" in raw_t:
+                w["sent_end"] = True
+            elif raw_t.endswith(("—", ",", ";")):
+                w["clause_end"] = True
+            si = matched + 1
+    return words
+
+
+async def _edge_tts(
+    text: str,
+    out_mp3: Path,
+    voice: str,
+    rate: str = "+0%",
+    pitch: str = "+0Hz",
+    use_word_boundary: bool = True,
+) -> list[dict]:
     import edge_tts
 
-    try:
-        comm = edge_tts.Communicate(text, voice=voice, rate=rate, boundary="WordBoundary")
-    except TypeError:
-        comm = edge_tts.Communicate(text, voice=voice, rate=rate)
+    kwargs: dict = {"voice": voice, "rate": rate}
+    if pitch and pitch != "+0Hz":
+        kwargs["pitch"] = pitch
+
+    if use_word_boundary:
+        try:
+            comm = edge_tts.Communicate(text, boundary="WordBoundary", **kwargs)
+        except TypeError:
+            try:
+                comm = edge_tts.Communicate(text, **kwargs)
+            except TypeError:
+                comm = edge_tts.Communicate(text, voice=voice, rate=rate)
+    else:
+        try:
+            comm = edge_tts.Communicate(text, **kwargs)
+        except TypeError:
+            comm = edge_tts.Communicate(text, voice=voice, rate=rate)
 
     words, chunks = [], bytearray()
     async for ch in comm.stream():
@@ -1902,9 +2275,38 @@ async def _edge_tts(text: str, out_mp3: Path, voice: str, rate: str = "+6%") -> 
             st = ch["offset"] / 10_000_000.0
             dur = ch["duration"] / 10_000_000.0
             words.append({"word": ch["text"], "start": round(st, 3), "end": round(st + max(dur, 0.08), 3)})
+
+    if not chunks:
+        raise RuntimeError("Edge-TTS boş ses verisi döndürdü.")
+
     out_mp3.parent.mkdir(parents=True, exist_ok=True)
     out_mp3.write_bytes(bytes(chunks))
     return words
+
+
+def _edge_tts_attempts(
+    primary_voice: str,
+    rate: str = "+0%",
+    pitch: str = "+0Hz",
+) -> list[tuple[str, str, str, bool, float]]:
+    """Returns (voice_id, rate, pitch, use_word_boundary, wait_seconds_after_error)."""
+    pv = (primary_voice or "en-US-ChristopherNeural").strip()
+    if pv.startswith("tr-"):
+        fallbacks = [v for v in ("tr-TR-AhmetNeural", "tr-TR-EmelNeural") if v != pv]
+    else:
+        fallbacks = [
+            v for v in ("en-US-ChristopherNeural", "en-GB-RyanNeural", "en-US-AndrewNeural", "en-US-EmmaNeural")
+            if v != pv
+        ]
+
+    plan: list[tuple[str, str, str, bool, float]] = [
+        (pv, rate, pitch, True, 1.5),
+        (pv, rate, "+0Hz", True, 3.0),
+        (pv, "+0%", "+0Hz", False, 3.0),
+    ]
+    for fb in fallbacks[:2]:
+        plan.append((fb, rate, "+0Hz", True, 3.5))
+    return plan
 
 
 def synthesize_line(
@@ -1913,6 +2315,8 @@ def synthesize_line(
     voice: str,
     elevenlabs_key: str = "",
     elevenlabs_voice: str = "",
+    rate: str = "+0%",
+    pitch: str = "+0Hz",
 ) -> tuple[Path, float, list[dict]]:
     text = (text or "").strip()
     if not text or not re.search(r"[a-zA-Z0-9çğıöşüÇĞİÖŞÜ]", text):
@@ -1928,7 +2332,7 @@ def synthesize_line(
                 json={
                     "text": text,
                     "model_id": "eleven_multilingual_v2",
-                    "voice_settings": {"stability": 0.42, "similarity_boost": 0.82, "style": 0.45, "use_speaker_boost": True},
+                    "voice_settings": {"stability": 0.36, "similarity_boost": 0.85, "style": 0.62, "use_speaker_boost": True},
                 },
                 timeout=35,
             )
@@ -1954,20 +2358,25 @@ def synthesize_line(
                     ce = en
             if cw:
                 words.append({"word": cw, "start": round(cs, 3), "end": round(ce, 3)})
+            words = _align_sentence_breaks(words, text)
             return out_mp3, get_media_duration(out_mp3), words
         except Exception:
             pass
 
     last_err = None
     words: list[dict] = []
-    for attempt in range(2):
+    plan = _edge_tts_attempts(voice, rate=rate, pitch=pitch)
+    for i, (try_voice, try_rate, try_pitch, use_wb, wait_sec) in enumerate(plan):
         try:
-            words = asyncio.run(_edge_tts(text, out_mp3, voice=voice or "en-US-AndrewNeural"))
+            words = asyncio.run(
+                _edge_tts(text, out_mp3, voice=try_voice, rate=try_rate, pitch=try_pitch, use_word_boundary=use_wb)
+            )
             last_err = None
             break
         except Exception as exc:
             last_err = exc
-            time.sleep(0.8)
+            if i < len(plan) - 1:
+                time.sleep(wait_sec)
     if last_err is not None:
         raise RuntimeError(f"Seslendirme hatası (Edge-TTS): {last_err}")
 
@@ -1976,6 +2385,7 @@ def synthesize_line(
         toks = text.split()
         step = dur / max(len(toks), 1)
         words = [{"word": t, "start": round(i * step, 3), "end": round((i + 1) * step, 3)} for i, t in enumerate(toks)]
+    words = _align_sentence_breaks(words, text)
     return out_mp3, dur, words
 
 
@@ -2252,7 +2662,7 @@ def _draw_themed_top_bar(
     g_top = pal["glass_top"]
     g_bot = pal["glass_bot"]
 
-    if theme == "magazine_minimal":
+    if theme in ("magazine_minimal", "clean_no_box"):
         f_tag = _fit_font(draw, tag_txt, 380, 18, 12, condensed=True)
         tb = draw.textbbox((0, 0), tag_txt, font=f_tag)
         tw = tb[2] - tb[0]
@@ -2382,7 +2792,7 @@ def render_minimal_story_overlay(
     if headline:
         hl = smart_upper(headline, lang)
         draw = ImageDraw.Draw(card_img)
-        if theme == "magazine_minimal":
+        if theme in ("magazine_minimal", "clean_no_box"):
             f_hl = _fit_font(draw, hl, W - 82, 40, 20, condensed=True)
             hb = draw.textbbox((0, 0), hl, font=f_hl)
             hw, hh = hb[2] - hb[0], hb[3] - hb[1]
@@ -2525,7 +2935,7 @@ def render_minimal_card_overlay(
     sv = smart_upper(stat_value, lang) if stat_value else ""
     sl = smart_upper(stat_label, lang) if stat_label else ""
 
-    if theme == "magazine_minimal":
+    if theme in ("magazine_minimal", "clean_no_box"):
         draw = ImageDraw.Draw(card_img)
         tx = 40
         if flag_path and Path(flag_path).exists():
@@ -2760,7 +3170,13 @@ def _group_words_safe(word_events: list[dict], max_words: int = 2, max_chars: in
             continue
         st = max(0.0, float(w.get("start", 0.0)))
         en = max(st + 0.05, float(w.get("end", st + 0.15)))
-        cleaned.append({"word": txt, "start": st, "end": en})
+        cleaned.append({
+            "word": txt,
+            "start": st,
+            "end": en,
+            "sent_end": bool(w.get("sent_end")) or txt.endswith((".", "!", "?", ":", "…")),
+            "clause_end": bool(w.get("clause_end")),
+        })
 
     cleaned.sort(key=lambda x: x["start"])
 
@@ -2768,7 +3184,13 @@ def _group_words_safe(word_events: list[dict], max_words: int = 2, max_chars: in
         if cur:
             gap = w["start"] - cur[-1]["end"]
             projected = " ".join([x["word"] for x in cur] + [w["word"]])
-            if len(cur) >= max_words or gap > 0.42 or cur[-1]["word"].endswith((".", "!", "?", ":")) or len(projected) > max_chars:
+            if (
+                len(cur) >= max_words
+                or gap > 0.24
+                or cur[-1]["sent_end"]
+                or cur[-1]["clause_end"]
+                or len(projected) > max_chars
+            ):
                 groups.append(cur)
                 cur = []
         cur.append(w)
@@ -2823,7 +3245,7 @@ def build_ass_and_srt(
 ):
     header = textwrap.dedent(f"""\
         [Script Info]
-        Title: Viral Shorts Studio v5.5
+        Title: Viral Shorts Studio v5.7
         ScriptType: v4.00+
         PlayResX: {W}
         PlayResY: {H}
@@ -2888,22 +3310,30 @@ def build_ass_and_srt(
 # ---------------------------------------------------------
 # AI Scriptwriter (AQ. / AIza / OpenRouter / Groq + Full Diagnostics)
 # ---------------------------------------------------------
-SYSTEM_PROMPT = """You are a viral YouTube Shorts / Reels producer for ANY topic.
+SYSTEM_PROMPT = """You are an award-winning viral YouTube Shorts / Reels storyteller (style: National Geographic + warm human cinema + Kurzgesagt wonder).
 Output STRICT JSON ONLY (no markdown fences, no commentary).
-Write punchy 22-30 second scripts with a 2-second hook and a comment-bait ending.
+Write emotionally moving, human 22-30 second scripts — NEVER dry textbook facts or robotic summaries!
 
-CRITICAL FOR BRANDING & VISUALS (FOLLOW STRICTLY):
-- `series_tag`: NEVER output generic "TOP 5", "RANKING", "LIST", "STORY", "QUIZ", or "VS"! Write a fresh, creative, topic-specific 2-word editorial header matching the video language/vibe (e.g. "HOLIDAY EDIT", "FESTIVE PICKS", "WINTER DECOR", "ICONIC OFFICIALS", "GARAGE VAULT", "SILICON FILES", "WORLD MYSTERY", "COZY GUIDE", "DEKOR REHBERİ", "SAHA EFSANELERİ").
+STORYTELLING & EMOTION RULES (CRITICAL):
+- Sound like a captivated human narrator sharing a secret with a close friend — NOT an encyclopedia!
+- Open with sensory wonder, human feeling, or an intimate hook ("Pause for a second...", "Imagine standing beneath...", "Kimsenin fark etmediği o sessizlikte...").
+- Build emotional contrast across the scenes: quiet mystery -> awe/discovery -> surprising human connection -> poetic lingering closing line + warm curiosity question.
+- Use natural spoken breathing punctuation (`...`, `—`, `?`, `!`) so the voice pauses, breathes, and emotes naturally.
+- Respect the requested `Tone` (`cinematic`, `documentary`, `warm`, `curious`, `energetic`) deeply in every word choice and sentence rhythm.
+
+BRANDING, HEADLINES & LITERAL VISUAL ACCURACY (FOLLOW STRICTLY):
+- `series_tag`: NEVER output generic "TOP 5", "RANKING", "LIST", "STORY", "QUIZ", or "VS"! Write a fresh, poetic, topic-specific 2-word editorial header matching the video language (e.g. "WOODLAND SECRETS", "LIVING FOREST", "HOLIDAY EDIT", "ORMANIN HAFIZASI", "DOĞANIN GİZEMİ").
+- `headline` (story mode): MUST stay unmistakably tied to the ACTUAL subject (e.g. for forest mushrooms write "MUSHROOM NETWORK" or "SECRET OF FUNGI" — NEVER vague "HIDDEN METROPOLIS" without context!).
 - Every scene MUST specify:
-  1) `visual_type`: `"entity"` if the scene features a REAL named person (athlete, referee, coach, actor, leader, CEO, scientist), specific car/product model, ship, or landmark. Use `"stock"` ONLY for generic/atmospheric B-roll or decor items.
-  2) `entity_query`: Exact Wikipedia-friendly ENGLISH name (+ role disambiguator if ambiguous, e.g. "Howard Webb referee", "Pierluigi Collina", "Mercedes-Benz 300 SLR"). Empty string "" when `visual_type` is `"stock"`.
-  3) `stock_query`: ULTRA-LITERAL 2-3 word ENGLISH filmable visual query matching the EXACT object spoken in that sentence (e.g. for glass LED trees write "glass christmas tree", NOT "tabletop decor"; for wreaths write "christmas wreath door"; for candles write "christmas candle flame").
-  4) `country`: Exact English country name (e.g. "poland", "netherlands", "england", "germany", "italy", "turkey") whenever a flag fits (ALWAYS fill for sports/people/country rankings!).
-  5) `ai_prompt`: Rich cinematic 9:16 shot description for CapCut/Veo users.
+  1) `visual_type`: `"entity"` ONLY for real named people, specific car/product models, ships, or landmarks. Use `"stock"` for nature, science, ecosystems, moods, and B-roll.
+  2) `entity_query`: Exact Wikipedia-friendly ENGLISH name when `visual_type` is `"entity"`; empty string "" when `"stock"`.
+  3) `stock_query`: ULTRA-LITERAL 2-4 word ENGLISH filmable query that ALWAYS keeps the exact biome/subject anchor (e.g. for forest mushrooms write "mushrooms forest floor", "wild mushrooms moss", "fungi forest closeup", "sunlight forest canopy" — NEVER ambiguous isolated phrases like "tree roots" or "underground network" that pull beach/cliff or tech clips!).
+  4) `country`: Exact English country name whenever a flag genuinely fits (otherwise omit or "").
+  5) `ai_prompt`: Rich cinematic vertical 9:16 shot description for CapCut/Veo users.
 
 Choose schema matching `mode` (if `auto`, pick best of `story`, `ranking`, `quiz`, `versus`):
-1) `story`: {"id":"slug","mode":"story","series_tag":"CREATIVE 2-WORD TAG","title":"SHORT TITLE","music_volume":0.16,"scenes":[{"narration":"...","visual_type":"stock|entity","entity_query":"","stock_query":"literal 2-3 word English query","ai_prompt":"...","badge":"2021","headline":"SHORT BANNER","sfx":"whoosh"}]} (4 scenes)
-2) `ranking`: {"id":"slug","mode":"ranking","series_tag":"CREATIVE 2-WORD TAG","title":"TITLE","music_volume":0.16,"scenes":[{"type":"card","rank_badge":"#5","subject":"Exact Name","subtitle":"Category/Year","country":"optional english country name","stat_label":"METRIC","stat_value":"VAL","narration":"...","visual_type":"entity|stock","entity_query":"Exact Name role or empty","stock_query":"literal 2-3 word English query","ai_prompt":"...","sfx":"whoosh","accent":"mint"}]} (5 scenes #5->#1, #1 gold+reveal)
+1) `story`: {"id":"slug","mode":"story","series_tag":"CREATIVE 2-WORD TAG","title":"CLEAR SUBJECT TITLE","music_volume":0.20,"scenes":[{"narration":"...","visual_type":"stock|entity","entity_query":"","stock_query":"literal anchored English query","ai_prompt":"...","badge":"01","headline":"CLEAR SHORT BANNER","sfx":"whoosh"}]} (4 scenes; mark final emotional turning point with `"climax":true`)
+2) `ranking`: {"id":"slug","mode":"ranking","series_tag":"CREATIVE 2-WORD TAG","title":"TITLE","music_volume":0.16,"scenes":[{"type":"card","rank_badge":"#5","subject":"Exact Name","subtitle":"Category/Year","country":"optional english country name","stat_label":"METRIC","stat_value":"VAL","narration":"...","visual_type":"entity|stock","entity_query":"Exact Name role or empty","stock_query":"literal anchored English query","ai_prompt":"...","sfx":"whoosh","accent":"mint"}]} (5 scenes #5->#1, #1 gold+reveal)
 3) `quiz`: {"id":"slug","mode":"quiz","series_tag":"CREATIVE 2-WORD TAG","title":"99% MISS THIS","music_volume":0.16,"clues":[{"label":"L1","value":"Short clue 1"},{"label":"L2","value":"Short clue 2"},{"label":"L3","value":"Short clue 3"},{"label":"L4","value":"Short clue 4"}],"scenes":[{"type":"clue","revealed_clues":1,"narration":"...","visual_type":"stock","entity_query":"","stock_query":"literal English query","ai_prompt":"...","sfx":"whoosh"},{"type":"clue","revealed_clues":2,"narration":"...","visual_type":"stock","entity_query":"","stock_query":"...","ai_prompt":"...","sfx":"whoosh"},{"type":"clue","revealed_clues":3,"narration":"...","visual_type":"stock","entity_query":"","stock_query":"...","ai_prompt":"...","sfx":"tick"},{"type":"clue","revealed_clues":4,"country":"english country","countdown":"3 • 2 • 1","narration":"...","visual_type":"stock","entity_query":"","stock_query":"...","ai_prompt":"...","sfx":"tick"},{"type":"reveal","subject":"Answer","subtitle":"Category","country":"english country","rank_badge":"ANSWER","stat_label":"FACT","stat_value":"VAL","narration":"...","visual_type":"entity|stock","entity_query":"Answer name","stock_query":"...","ai_prompt":"...","sfx":"reveal","accent":"gold"}]}
 4) `versus`: {"id":"slug","mode":"versus","series_tag":"CREATIVE 2-WORD TAG","title":"A VS B","music_volume":0.16,"left":{"name":"A"},"right":{"name":"B"},"scenes":[{"round_title":"ROUND 1","metric_label":"METRIC","left_value":"V1","right_value":"V2","winner":"left","score_text":"1 - 0","narration":"...","visual_type":"stock|entity","entity_query":"","stock_query":"literal English query","ai_prompt":"...","sfx":"whoosh"}]} (3 rounds)
 """
@@ -3179,6 +3609,7 @@ def generate_ai_script(
     api_key: str = "",
     openrouter_key: str = "",
     groq_key: str = "",
+    narration_tone: str = "auto",
 ) -> dict:
     key = (api_key or os.getenv("GEMINI_API_KEY", "")).strip()
     or_key = (openrouter_key or os.getenv("OPENROUTER_API_KEY", "")).strip()
@@ -3189,7 +3620,15 @@ def generate_ai_script(
         if language == "tr"
         else "English (punchy viral broadcast English)"
     )
-    prompt = f"Requested Mode: {mode}\nLanguage: {lang_txt}\nTopic: {topic}\nReturn strict JSON."
+    tone_map = {
+        "cinematic": "Deeply cinematic, poetic, emotional, awe-inspiring human storytelling",
+        "documentary": "Warm, thoughtful National Geographic documentary narrator with natural pauses",
+        "warm": "Intimate, warm, comforting storytelling like speaking softly to a friend",
+        "curious": "Intriguing, suspenseful, wonder-filled curiosity hook",
+        "energetic": "Vibrant, lively, enthusiastic human host (still natural, never robotic)",
+    }
+    eff_tone_desc = tone_map.get((narration_tone or "auto").lower(), "Emotionally engaging, warm, human, vivid cinematic storytelling")
+    prompt = f"Requested Mode: {mode}\nTone: {eff_tone_desc}\nLanguage: {lang_txt}\nTopic: {topic}\nReturn strict JSON."
 
     errors: list[str] = []
 
@@ -3423,6 +3862,8 @@ def render_kit_only(
     lang: str = "en",
     elevenlabs_key: str = "",
     elevenlabs_voice: str = "",
+    narration_tone: str = "auto",
+    music_vibe: str = "documentary",
     progress_cb: Callable[[int, int, str], None] | None = None,
 ) -> dict:
     def report(step_idx: int, pct: int, msg: str):
@@ -3447,7 +3888,10 @@ def render_kit_only(
             if not text:
                 continue
             mp3 = work_dir / f"narr_{idx:02d}.mp3"
-            _, dur, words = synthesize_line(text, mp3, voice=voice, elevenlabs_key=elevenlabs_key, elevenlabs_voice=elevenlabs_voice)
+            ev, er, ep = _resolve_tts_prosody(voice, eff_lang, music_vibe=music_vibe, narration_tone=narration_tone, is_climax=bool(sc.get("climax") or idx == len(scenes) - 1))
+            _, dur, words = synthesize_line(text, mp3, voice=ev, elevenlabs_key=elevenlabs_key, elevenlabs_voice=elevenlabs_voice, rate=er, pitch=ep)
+            if idx < len(scenes) - 1:
+                time.sleep(0.9)
             if dur <= 0:
                 continue
             for w in words:
@@ -3604,7 +4048,7 @@ def _build_synced_audio_tracks(
     out_voice_mp3: Path,
     out_mixed_m4a: Path,
 ):
-    """Places narration & transition SFX on exact global millisecond timeline using adelay (zero drift!)."""
+    """Places narration & SFX on exact millisecond timeline with gentle voice-triggered music ducking."""
     v_inputs = ["-f", "lavfi", "-t", f"{total_dur:.3f}", "-i", "anullsrc=r=44100:cl=stereo"]
     v_chains = ["[0:a]aresample=44100,aformat=channel_layouts=stereo[vbase]"]
     v_labels = ["[vbase]"]
@@ -3630,11 +4074,42 @@ def _build_synced_audio_tracks(
         str(out_voice_mp3),
     ], err_prefix="Ses izi hatası", timeout=60)
 
-    fade_st = max(0.5, total_dur - 1.2)
+    fade_st = max(0.5, total_dur - 1.4)
+    if narr_events:
+        m_inputs = ["-stream_loop", "-1", "-i", str(music_path), "-i", str(out_voice_mp3)]
+        m_chains = [
+            f"[0:a]aresample=44100,aformat=channel_layouts=stereo,atrim=0:{total_dur:.3f},"
+            f"volume={min(0.42, music_vol * 1.45):.3f},afade=t=in:st=0:d=0.6,afade=t=out:st={fade_st:.2f}:d=1.3[mraw]",
+            "[1:a]aresample=44100,aformat=channel_layouts=stereo,volume=1.24,asplit=2[vmain][vsc]",
+            "[mraw][vsc]sidechaincompress=threshold=0.04:ratio=5:attack=180:release=650[mduck]",
+        ]
+        mix_labels = ["[mduck]", "[vmain]"]
+        s_idx = 2
+        for p, start_s, vol in sfx_events:
+            if not p or not p.exists():
+                continue
+            ms = max(0, int(round(max(0.0, start_s) * 1000)))
+            delay_f = f",adelay={ms}|{ms}" if ms > 0 else ""
+            m_inputs += ["-i", str(p)]
+            m_chains.append(f"[{s_idx}:a]aresample=44100,aformat=channel_layouts=stereo,volume={vol:.3f}{delay_f}[ms{s_idx}]")
+            mix_labels.append(f"[ms{s_idx}]")
+            s_idx += 1
+        sc_filter = ";".join(m_chains) + f";{''.join(mix_labels)}amix=inputs={len(mix_labels)}:duration=first:dropout_transition=0:normalize=0,alimiter=limit=0.95[aout]"
+        try:
+            _run_cmd([
+                "ffmpeg", "-y", *m_inputs, "-filter_complex", sc_filter,
+                "-map", "[aout]", "-t", f"{total_dur:.3f}",
+                "-c:a", "aac", "-b:a", "128k", "-ar", "44100", "-ac", "2",
+                str(out_mixed_m4a),
+            ], err_prefix="Miksaj hatası", timeout=80)
+            return
+        except Exception:
+            pass
+
     m_inputs = ["-stream_loop", "-1", "-i", str(music_path)]
     m_chains = [
         f"[0:a]aresample=44100,aformat=channel_layouts=stereo,atrim=0:{total_dur:.3f},"
-        f"volume={music_vol:.3f},afade=t=in:st=0:d=0.4,afade=t=out:st={fade_st:.2f}:d=1.1[mbase]"
+        f"volume={music_vol:.3f},afade=t=in:st=0:d=0.5,afade=t=out:st={fade_st:.2f}:d=1.2[mbase]"
     ]
     m_labels = ["[mbase]"]
     m_idx = 1
@@ -3644,7 +4119,7 @@ def _build_synced_audio_tracks(
         ms = max(0, int(round(start_s * 1000)))
         delay_f = f",adelay={ms}|{ms}" if ms > 0 else ""
         m_inputs += ["-i", str(p)]
-        m_chains.append(f"[{m_idx}:a]aresample=44100,aformat=channel_layouts=stereo,volume=1.20{delay_f}[mn{m_idx}]")
+        m_chains.append(f"[{m_idx}:a]aresample=44100,aformat=channel_layouts=stereo,volume=1.22{delay_f}[mn{m_idx}]")
         m_labels.append(f"[mn{m_idx}]")
         m_idx += 1
     for p, start_s, vol in sfx_events:
@@ -3687,6 +4162,7 @@ def render_video(
     visual_theme: str = "auto",
     transition_style: str = "dynamic",
     series_tag_override: str = "",
+    narration_tone: str = "auto",
     progress_cb: Callable[[int, int, str], None] | None = None,
 ) -> dict:
     def report(step_idx: int, pct: int, msg: str):
@@ -3726,15 +4202,19 @@ def render_video(
 
     try:
         report(1, 12, "Ses efektleri, müzik ve tema ayarlanıyor...")
+        eff_music_vibe = job.get("music_vibe") or music_vibe
         audio_assets = ensure_audio_assets(
             data_dir,
-            music_vibe=job.get("music_vibe") or music_vibe,
+            music_vibe=eff_music_vibe,
+            narration_tone=narration_tone,
             custom_music=custom_music,
         )
+        topic_context_str = f"{job.get('title', '')} {job.get('series_tag', '')}".strip()
+        default_mvol = 0.22 if eff_music_vibe in ("documentary", "emotional") or narration_tone in ("cinematic", "warm") else 0.16
         try:
-            music_vol = max(0.0, min(0.45, float(job.get("music_volume", 0.16))))
+            music_vol = max(0.0, min(0.45, float(job.get("music_volume", default_mvol))))
         except Exception:
-            music_vol = 0.16
+            music_vol = default_mvol
 
         scenes = job.get("scenes", [])
         if not scenes:
@@ -3754,17 +4234,25 @@ def render_video(
             narr_mp3 = work_dir / f"narr_{idx:02d}.mp3"
             narr_dur, words = 0.0, []
             if text:
-                _, narr_dur, words = synthesize_line(
-                    text, narr_mp3, voice=voice,
-                    elevenlabs_key=elevenlabs_key, elevenlabs_voice=elevenlabs_voice,
+                eff_voice, eff_rate, eff_pitch = _resolve_tts_prosody(
+                    voice, eff_lang, music_vibe=eff_music_vibe,
+                    narration_tone=narration_tone, is_climax=bool(sc.get("climax") or idx == len(scenes) - 1),
                 )
+                _, narr_dur, words = synthesize_line(
+                    text, narr_mp3, voice=eff_voice,
+                    elevenlabs_key=elevenlabs_key, elevenlabs_voice=elevenlabs_voice,
+                    rate=eff_rate, pitch=eff_pitch,
+                )
+                if idx < len(scenes) - 1:
+                    time.sleep(0.9)
 
             is_last = (idx == len(scenes) - 1)
             v_lead = 0.08 if idx == 0 else (tr_dur + 0.06)
             v_tail = 0.46 if is_last else (tr_dur + 0.14)
             scene_dur = max(float(sc.get("duration", 0.0) or 0.0), v_lead + narr_dur + v_tail, 2.2)
 
-            narr_items.append((narr_mp3 if (text and narr_dur > 0) else None, v_lead, words, float(sc.get("sfx_volume", 0.58) or 0.58)))
+            default_sfx_v = 0.34 if (eff_music_vibe in ("documentary", "emotional") or narration_tone in ("cinematic", "warm")) else 0.54
+            narr_items.append((narr_mp3 if (text and narr_dur > 0) else None, v_lead, words, float(sc.get("sfx_volume", default_sfx_v) or default_sfx_v)))
 
             st = sc.get("type", mode)
             sfx_key = sc.get("sfx", "reveal" if (st == "reveal" or is_last) else ("impact" if idx == 0 else "whoosh"))
@@ -3805,6 +4293,7 @@ def render_video(
                 prefer_entity_photo=prefer_ent,
                 entity_query=ent_q,
                 context_hint=ctx_hint,
+                topic_context=topic_context_str,
                 lang=eff_lang,
                 layout_mode=layout_mode,
                 accent_rgb=accent_rgb,

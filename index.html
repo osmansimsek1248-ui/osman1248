@@ -305,6 +305,32 @@
       border-radius: 9px; padding: 6px 10px; font-size: 11px; font-weight: 600; cursor: pointer; white-space: nowrap;
     }
 
+    .timer-grid {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 12px 0 12px;
+    }
+    .timer-pill {
+      background: rgba(11, 14, 23, 0.92); border: 1px solid var(--border-strong);
+      border-radius: 12px; padding: 8px 6px; text-align: center;
+    }
+    .timer-pill .t-lbl { font-size: 9.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); display: block; margin-bottom: 2px; }
+    .timer-pill .t-val { font-size: 17px; font-weight: 800; font-variant-numeric: tabular-nums; color: #f8fafc; }
+    .timer-pill.eta .t-val { color: #fbbf24; }
+    .lang-hint {
+      display: none; align-items: center; justify-content: space-between; gap: 8px;
+      margin-top: 8px; padding: 9px 12px; border-radius: 12px;
+      background: rgba(245, 158, 11, 0.12); border: 1px solid rgba(245, 158, 11, 0.35);
+      color: #fde68a; font-size: 11.5px; line-height: 1.35;
+    }
+    .lang-hint button {
+      background: var(--amber); color: #0b0e17; border: none; border-radius: 8px;
+      padding: 6px 10px; font-size: 11px; font-weight: 700; cursor: pointer; white-space: nowrap;
+    }
+    .done-time-badge {
+      display: none; width: 100%; max-width: 330px; text-align: center;
+      font-size: 11.5px; font-weight: 600; color: #34d399;
+      background: rgba(16, 185, 129, 0.10); border: 1px solid rgba(16, 185, 129, 0.30);
+      padding: 7px 10px; border-radius: 11px;
+    }
   </style>
 </head>
 <body>
@@ -312,7 +338,7 @@
   <header>
     <div class="brand">
       <div class="brand-logo">🎬</div>
-      <div><h1>Viral Shorts Studio <span>HD v5.5</span></h1></div>
+      <div><h1>Viral Shorts Studio <span>HD v5.7</span></h1></div>
     </div>
     <button class="settings-btn" onclick="openSettings()">
       <span class="key-dot" id="keyDot"></span>
@@ -348,7 +374,8 @@
       <!-- TAB 1: AI TOPIC -->
       <div id="pane-ai" class="tab-pane active">
         <label class="field-lbl">Ne hakkında video yapalım?</label>
-        <textarea id="topicInput" placeholder="Konunu yaz... Örn: Süveyş Kanalı'nı kilitleyen gemi, Top 5 fastest supercars, Japonya quiz..."></textarea>
+        <textarea id="topicInput" oninput="checkTopicLanguageHint()" placeholder="Konunu yaz... Örn: Ormanda ağaçların altında büyüyen mantarların ekosistemi..."></textarea>
+        <div class="lang-hint" id="langHint"><span>🇹🇷 Türkçe konu yazdın ama <b>Video Dili: İngilizce</b> seçili.</span><button type="button" onclick="pickLang('tr')">Türkçeye Geç</button></div>
 
         <div class="chips">
           <button class="chip" onclick="fillIdea('How one container ship blocked 12% of world trade in Suez Canal', 'story', 'en')">🚢 Süveyş Krizi</button>
@@ -377,9 +404,10 @@
           <div>
             <label class="field-lbl">Müzik Havası</label>
             <div class="pill-group" id="musicGroup">
-              <button class="pill-btn active" data-val="energetic" onclick="pickMusic('energetic')">⚡ Enerjik</button>
-              <button class="pill-btn" data-val="documentary" onclick="pickMusic('documentary')">🎬 Belgesel</button>
-              <button class="pill-btn" data-val="tech" onclick="pickMusic('tech')">💻 Tech</button>
+              <button class="pill-btn active" data-val="energetic" onclick="pickMusic('energetic')" style="font-size:11px;padding:8px 3px;">⚡ Enerjik</button>
+              <button class="pill-btn" data-val="documentary" onclick="pickMusic('documentary')" style="font-size:11px;padding:8px 3px;">🎬 Belgesel</button>
+              <button class="pill-btn" data-val="emotional" onclick="pickMusic('emotional')" style="font-size:11px;padding:8px 3px;">🌿 Duygu</button>
+              <button class="pill-btn" data-val="tech" onclick="pickMusic('tech')" style="font-size:11px;padding:8px 3px;">💻 Tech</button>
             </div>
           </div>
         </div>
@@ -391,6 +419,7 @@
               <option value="auto">✨ Otomatik (Her Videoda Farklı)</option>
               <option value="editorial_obsidian">Obsidian Cam (Lüks Yayın)</option>
               <option value="magazine_minimal">Minimal Dergi (Kutusuz)</option>
+              <option value="clean_no_box">Sade (Kutusuz • Hızlı)</option>
               <option value="broadcast_split">Yayın Şeridi (Spor / Haber)</option>
               <option value="luxe_framed">Lüks Çerçeve (Butik / Yılbaşı)</option>
               <option value="neon_cyber">Tech HUD (Köşe Çerçeveli)</option>
@@ -407,9 +436,22 @@
           </div>
         </div>
 
-        <div class="field-gap">
-          <label class="field-lbl">Üst Etiket (Boşsa Otomatik — "TOP 5" Yerine Konuya Özel)</label>
-          <input type="text" id="tagOverrideInput" placeholder="Otomatik (ör. HOLIDAY EDIT, PITCH LEGENDS, GARAGE VAULT)" oninput="saveTagOverride(this.value)" />
+        <div class="row-2">
+          <div>
+            <label class="field-lbl">Anlatım Tonu (Duygu)</label>
+            <select id="toneSelect" onchange="pickNarrationTone(this.value)">
+              <option value="auto">✨ Otomatik (Konuya Göre)</option>
+              <option value="cinematic">🎭 Sinematik & Duygusal</option>
+              <option value="documentary">🌿 Belgesel (Sıcak & Derin)</option>
+              <option value="curious">🔍 Merak Uyandıran</option>
+              <option value="warm">💛 Sıcak & Samimi</option>
+              <option value="energetic">🔥 Enerjik & Vurucu</option>
+            </select>
+          </div>
+          <div>
+            <label class="field-lbl">Üst Etiket (Boşsa Otomatik)</label>
+            <input type="text" id="tagOverrideInput" placeholder="Ör. WOODLAND SECRETS" oninput="saveTagOverride(this.value)" />
+          </div>
         </div>
 
         <div class="field-gap">
@@ -488,6 +530,16 @@
         <div class="phone-loading" id="phoneLoading" style="display:none;">
           <div class="progress-pct" id="progPct">0%</div>
           <div class="progress-track"><div class="progress-fill" id="progFill"></div></div>
+          <div class="timer-grid">
+            <div class="timer-pill">
+              <span class="t-lbl">⏱ Geçen Süre</span>
+              <span class="t-val" id="timerElapsed">00:00</span>
+            </div>
+            <div class="timer-pill eta">
+              <span class="t-lbl">⏳ Tahmini Kalan</span>
+              <span class="t-val" id="timerEta">~01:55</span>
+            </div>
+          </div>
           <div class="progress-msg" id="progMsg">Başlatılıyor...</div>
           <div class="steps-list">
             <div class="step-item" id="st1"><span>○</span> 1. Senaryo & Zamanlama</div>
@@ -500,6 +552,7 @@
         <video id="phoneVideo" class="phone-video" controls playsinline></video>
       </div>
 
+      <div class="done-time-badge" id="doneTimeBadge">✅ Hazırlandı</div>
       <div class="download-stack" id="downloadStack">
         <a id="dlVideo" class="dl-btn" href="#" download>⬇️ HD Video İndir (MP4)</a>
         <div class="kit-row">
@@ -642,6 +695,13 @@
       visualTheme: localStorage.getItem('vss_theme') || 'auto',
       transitionStyle: localStorage.getItem('vss_transition') || 'dynamic',
       tagOverride: '',
+      narrationTone: localStorage.getItem('vss_tone') || 'auto',
+      clockTimer: null,
+      jobStartedAtMs: 0,
+      serverEtaSec: 115,
+      lastEtaSyncMs: 0,
+      targetPct: 5,
+      displayPct: 5,
       geminiKey: localStorage.getItem('vss_gemini_key') || '',
       openrouterKey: localStorage.getItem('vss_or_key') || '',
       groqKey: localStorage.getItem('vss_groq_key') || '',
@@ -691,6 +751,7 @@
       pickVisualMode(state.visualMode);
       document.getElementById('themeSelect').value = state.visualTheme;
       document.getElementById('transitionSelect').value = state.transitionStyle;
+      document.getElementById('toneSelect').value = state.narrationTone;
       const colorEl = document.querySelector(`.c-dot[data-color="${state.color}"]`);
       if (colorEl) pickColor(state.color, colorEl);
 
@@ -826,6 +887,7 @@
     function pickLang(val) {
       state.lang = val === 'tr' ? 'tr' : 'en';
       localStorage.setItem('vss_lang', state.lang);
+      checkTopicLanguageHint();
       ['langGroup', 'manualLangGroup'].forEach(gid => {
         const grp = document.getElementById(gid);
         if (!grp) return;
@@ -848,6 +910,56 @@
     function pickTransition(val) {
       state.transitionStyle = val || 'dynamic';
       localStorage.setItem('vss_transition', state.transitionStyle);
+    }
+    function pickNarrationTone(val) {
+      state.narrationTone = val || 'auto';
+      localStorage.setItem('vss_tone', state.narrationTone);
+    }
+    function checkTopicLanguageHint() {
+      const hint = document.getElementById('langHint');
+      const inp = document.getElementById('topicInput');
+      if (!hint || !inp) return;
+      const txt = inp.value.trim();
+      const hasTrChars = /[çğıİöşüÇĞÖŞÜ]/.test(txt);
+      const hasTrWords = /\b(ve|bir|için|ile|nasıl|nedir|en iyi|altında|orman|ormanda|mantar|büyüyen|ekosistem|hikaye|dünya)\b/i.test(txt);
+      hint.style.display = (state.lang === 'en' && txt.length >= 6 && (hasTrChars || hasTrWords)) ? 'flex' : 'none';
+    }
+    function fmtMMSS(sec) {
+      const s = Math.max(0, Math.floor(sec || 0));
+      const m = Math.floor(s / 60);
+      const r = s % 60;
+      return `${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`;
+    }
+    function stopClock() {
+      if (state.clockTimer) { clearInterval(state.clockTimer); state.clockTimer = null; }
+    }
+    function startClock(estInitialSec = 115) {
+      stopClock();
+      state.jobStartedAtMs = Date.now();
+      state.serverEtaSec = estInitialSec;
+      state.lastEtaSyncMs = Date.now();
+      state.targetPct = 5;
+      state.displayPct = 5;
+      document.getElementById('timerElapsed').textContent = '00:00';
+      document.getElementById('timerEta').textContent = '~' + fmtMMSS(estInitialSec);
+      state.clockTimer = setInterval(() => {
+        const elapsed = (Date.now() - state.jobStartedAtMs) / 1000;
+        document.getElementById('timerElapsed').textContent = fmtMMSS(elapsed);
+        const sinceSync = (Date.now() - state.lastEtaSyncMs) / 1000;
+        const rem = Math.max(2, state.serverEtaSec - sinceSync);
+        document.getElementById('timerEta').textContent = state.displayPct >= 94 ? 'Son dokunuş' : ('~' + fmtMMSS(rem));
+        if (state.displayPct < 96) {
+          const ceil = state.targetPct < 15 ? 14 : Math.min(96, state.targetPct + 7);
+          if (state.displayPct < state.targetPct) {
+            state.displayPct = Math.min(state.targetPct, state.displayPct + 1.8);
+          } else if (state.displayPct < ceil) {
+            state.displayPct = Math.min(ceil, state.displayPct + 0.35);
+          }
+          const pInt = Math.round(state.displayPct);
+          document.getElementById('progPct').textContent = pInt + '%';
+          document.getElementById('progFill').style.width = pInt + '%';
+        }
+      }, 1000);
     }
     function saveTagOverride(val) {
       state.tagOverride = val.trim();
@@ -946,8 +1058,9 @@
       document.getElementById('phoneIdleTitle').textContent = DEFAULT_IDLE_TITLE;
       document.getElementById('phoneIdleText').textContent = DEFAULT_IDLE_TEXT;
     }
-    function showLoading() {
+    function showLoading(outputType = 'video') {
       document.getElementById('errBox').style.display = 'none';
+      document.getElementById('doneTimeBadge').style.display = 'none';
       document.getElementById('downloadStack').style.display = 'none';
       document.getElementById('promptsCard').style.display = 'none';
       document.getElementById('scenesEditor').style.display = 'none';
@@ -956,11 +1069,15 @@
       document.getElementById('phoneVideo').style.display = 'none';
       resetIdleText();
       document.getElementById('phoneLoading').style.display = 'block';
+      startClock(outputType === 'kit' ? 32 : 115);
       updateProgress(1, 5, 'Başlatılıyor...');
     }
     function updateProgress(step, pct, msg) {
-      document.getElementById('progPct').textContent = pct + '%';
-      document.getElementById('progFill').style.width = pct + '%';
+      state.targetPct = Math.max(state.targetPct || 0, pct || 0);
+      if ((pct || 0) > state.displayPct) state.displayPct = pct;
+      const pShow = Math.round(Math.max(state.displayPct, pct || 0));
+      document.getElementById('progPct').textContent = pShow + '%';
+      document.getElementById('progFill').style.width = pShow + '%';
       document.getElementById('progMsg').textContent = msg;
       for (let i = 1; i <= 4; i++) {
         const el = document.getElementById('st' + i);
@@ -972,6 +1089,7 @@
       }
     }
     function showError(msg) {
+      stopClock();
       setBusy(false);
       document.getElementById('phoneLoading').style.display = 'none';
       resetIdleText();
@@ -999,14 +1117,22 @@
           const data = await safeJson(res);
           if (!res.ok) {
             clearInterval(state.pollTimer);
+            stopClock();
             showError(data.detail || 'İş durumu okunamadı.');
             return;
           }
           if (data.status === 'running') {
+            if (data.started_at) state.jobStartedAtMs = data.started_at * 1000;
+            if (typeof data.eta_sec === 'number') { state.serverEtaSec = data.eta_sec; state.lastEtaSyncMs = Date.now(); }
             updateProgress(data.step || 1, data.progress || 10, data.message || 'Hazırlanıyor...');
           } else if (data.status === 'done') {
             clearInterval(state.pollTimer);
+            stopClock();
             setBusy(false);
+            const totS = typeof data.elapsed_sec === 'number' ? data.elapsed_sec : Math.round((Date.now() - state.jobStartedAtMs) / 1000);
+            const dtb = document.getElementById('doneTimeBadge');
+            dtb.textContent = `✅ Toplam süre: ${fmtMMSS(totS)} • Başarıyla hazırlandı`;
+            dtb.style.display = 'block';
             document.getElementById('phoneLoading').style.display = 'none';
 
             const dlV = document.getElementById('dlVideo');
@@ -1050,6 +1176,7 @@
             }
           } else if (data.status === 'error') {
             clearInterval(state.pollTimer);
+            stopClock();
             showError(data.error || 'İşlem sırasında hata oluştu.');
           }
         } catch (err) {
@@ -1062,14 +1189,15 @@
     async function generateAuto(outputType) {
       const topic = document.getElementById('topicInput').value.trim();
       if (!topic) return showError('Lütfen önce bir konu yaz.');
-      setBusy(true); showLoading();
+      checkTopicLanguageHint();
+      setBusy(true); showLoading(typeof outputType === 'string' ? outputType : 'video');
       try {
         const res = await fetch('/api/generate/auto', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             topic, mode: state.mode, language: state.lang, output_type: outputType,
             gemini_key: state.geminiKey, openrouter_key: state.openrouterKey, groq_key: state.groqKey,
-            pixabay_key: state.pixabayKey, voice: state.voice, music_vibe: state.music, highlight_color: state.color, visual_mode: state.visualMode, visual_theme: state.visualTheme, transition_style: state.transitionStyle, series_tag_override: state.tagOverride,
+            pixabay_key: state.pixabayKey, voice: state.voice, music_vibe: state.music, highlight_color: state.color, visual_mode: state.visualMode, visual_theme: state.visualTheme, transition_style: state.transitionStyle, series_tag_override: state.tagOverride, narration_tone: state.narrationTone,
             elevenlabs_key: state.elevenKey, custom_music_id: state.customMusicId, custom_clip_id: state.customClipId,
           }),
         });
@@ -1082,13 +1210,13 @@
     }
 
     async function generatePreset(presetId, outputType) {
-      setBusy(true); showLoading();
+      setBusy(true); showLoading(typeof outputType === 'string' ? outputType : 'video');
       try {
         const res = await fetch('/api/generate/preset', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             preset_id: presetId, output_type: outputType, pixabay_key: state.pixabayKey,
-            voice: state.voice, music_vibe: state.music, highlight_color: state.color, visual_mode: state.visualMode, visual_theme: state.visualTheme, transition_style: state.transitionStyle, series_tag_override: state.tagOverride,
+            voice: state.voice, music_vibe: state.music, highlight_color: state.color, visual_mode: state.visualMode, visual_theme: state.visualTheme, transition_style: state.transitionStyle, series_tag_override: state.tagOverride, narration_tone: state.narrationTone,
             elevenlabs_key: state.elevenKey, custom_music_id: state.customMusicId, custom_clip_id: state.customClipId,
           }),
         });
@@ -1110,14 +1238,14 @@
         media_url: (document.getElementById('ms_url_' + i)?.value || '').trim(),
       })).filter(s => s.text);
       if (!scenes.length) return showError('En az 1 sahne metni doldurmalısın.');
-      setBusy(true); showLoading();
+      setBusy(true); showLoading(typeof outputType === 'string' ? outputType : 'video');
       try {
         const res = await fetch('/api/generate/manual', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             title, category: document.getElementById('mCat').value.trim() || 'STORY',
             language: state.lang, output_type: outputType, scenes, pixabay_key: state.pixabayKey,
-            voice: state.voice, music_vibe: state.music, highlight_color: state.color, visual_mode: state.visualMode, visual_theme: state.visualTheme, transition_style: state.transitionStyle, series_tag_override: state.tagOverride,
+            voice: state.voice, music_vibe: state.music, highlight_color: state.color, visual_mode: state.visualMode, visual_theme: state.visualTheme, transition_style: state.transitionStyle, series_tag_override: state.tagOverride, narration_tone: state.narrationTone,
             elevenlabs_key: state.elevenKey, custom_music_id: state.customMusicId, custom_clip_id: state.customClipId,
           }),
         });
@@ -1262,14 +1390,14 @@
         upload_id: v.upload_id || '',
       })).filter(o => o.custom_url || o.upload_id);
       if (!overrides.length) return showError('Önce en az bir sahnede farklı görsel seç veya yükle.');
-      setBusy(true); showLoading();
+      setBusy(true); showLoading(typeof outputType === 'string' ? outputType : 'video');
       try {
         const res = await fetch('/api/rerender', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             job_id: state.lastJobId, overrides,
             pixabay_key: state.pixabayKey, voice: state.voice, music_vibe: state.music,
-            highlight_color: state.color, visual_mode: state.visualMode, visual_theme: state.visualTheme, transition_style: state.transitionStyle, series_tag_override: state.tagOverride,
+            highlight_color: state.color, visual_mode: state.visualMode, visual_theme: state.visualTheme, transition_style: state.transitionStyle, series_tag_override: state.tagOverride, narration_tone: state.narrationTone,
             elevenlabs_key: state.elevenKey, custom_music_id: state.customMusicId, custom_clip_id: state.customClipId,
           }),
         });

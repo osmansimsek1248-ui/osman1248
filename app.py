@@ -1,5 +1,6 @@
 import os
 import threading
+import time
 import uuid
 from pathlib import Path
 from typing import Any
@@ -30,7 +31,7 @@ ALLOWED_UPLOAD_EXTS = {".mp3", ".wav", ".m4a", ".mp4", ".mov", ".webm", ".jpg", 
 MAX_UPLOAD_BYTES = 25 * 1024 * 1024  # 25 MB safe cap for Render Free 512 MB RAM
 MAX_JOBS_KEPT = 30
 
-app = FastAPI(title="Viral Shorts Studio v5.5")
+app = FastAPI(title="Viral Shorts Studio v5.7")
 
 JOBS: dict[str, dict[str, Any]] = {}
 JOB_SCRIPTS: dict[str, dict[str, Any]] = {}
@@ -58,6 +59,7 @@ class AutoRequest(BaseModel):
     visual_theme: str = "auto"
     transition_style: str = "dynamic"
     series_tag_override: str = ""
+    narration_tone: str = "auto"
 
 
 class PresetRequest(BaseModel):
@@ -76,6 +78,7 @@ class PresetRequest(BaseModel):
     visual_theme: str = "auto"
     transition_style: str = "dynamic"
     series_tag_override: str = ""
+    narration_tone: str = "auto"
 
 
 class ManualScene(BaseModel):
@@ -106,6 +109,7 @@ class ManualRequest(BaseModel):
     visual_theme: str = "auto"
     transition_style: str = "dynamic"
     series_tag_override: str = ""
+    narration_tone: str = "auto"
 
 
 class TestKeysRequest(BaseModel):
@@ -145,12 +149,13 @@ class RerenderRequest(BaseModel):
     visual_theme: str = "auto"
     transition_style: str = "dynamic"
     series_tag_override: str = ""
+    narration_tone: str = "auto"
 
 
 def _pick_voice(voice_choice: str, lang: str) -> str:
     if voice_choice and voice_choice != "auto":
         return voice_choice
-    return "tr-TR-AhmetNeural" if lang == "tr" else "en-US-AndrewNeural"
+    return "auto"
 
 
 def _mask_hint(val: str) -> str:
@@ -176,7 +181,22 @@ def _update_job(job_id: str, **fields):
             JOBS[job_id].update(fields)
 
 
-def _start_background(job_id: str, worker_fn):
+def _estimate_eta_sec(job: dict, now_ts: float) -> int:
+    started = float(job.get("started_at") or now_ts)
+    elapsed = max(0.0, now_ts - started)
+    pct = max(0, min(99, int(job.get("progress") or 5)))
+    out_type = job.get("output_type") or "video"
+    base_total = 32.0 if out_type == "kit" else 115.0
+    if pct >= 93:
+        return max(3, int(round(12 - min(9, elapsed * 0.05))))
+    if pct <= 14 or elapsed < 6.0:
+        return max(5, int(round(base_total - elapsed)))
+    est_total_obs = elapsed / max(pct / 100.0, 0.12)
+    blended_total = est_total_obs * 0.65 + base_total * 0.35
+    return max(3, int(round(blended_total - elapsed)))
+
+
+def _start_background(job_id: str, worker_fn, output_type: str = "video"):
     with JOBS_LOCK:
         if len(JOBS) >= MAX_JOBS_KEPT:
             oldest = next(iter(JOBS))
@@ -185,6 +205,11 @@ def _start_background(job_id: str, worker_fn):
                 JOB_SCRIPTS.pop(oldest, None)
         JOBS[job_id] = {
             "status": "running",
+            "output_type": output_type,
+            "started_at": time.time(),
+            "finished_at": None,
+            "elapsed_sec": 0,
+            "eta_sec": 32 if output_type == "kit" else 115,
             "step": 1,
             "progress": 5,
             "message": "Başlatılıyor...",
@@ -207,6 +232,8 @@ def _start_background(job_id: str, worker_fn):
             _update_job(
                 job_id,
                 status="done",
+                finished_at=time.time(),
+                eta_sec=0,
                 step=4,
                 progress=100,
                 message="Hazır!",
@@ -232,6 +259,8 @@ def _start_background(job_id: str, worker_fn):
             _update_job(
                 job_id,
                 status="error",
+                finished_at=time.time(),
+                eta_sec=0,
                 message="Bir hata oluştu",
                 error=str(exc),
             )
@@ -263,7 +292,7 @@ def health():
     pxb_key = os.getenv("PIXABAY_API_KEY", "").strip()
     return {
         "ok": True,
-        "version": "5.5",
+        "version": "5.7",
         "has_server_gemini_key": bool(g_key),
         "has_server_openrouter_key": bool(or_key),
         "has_server_groq_key": bool(gr_key),
@@ -344,6 +373,7 @@ def api_generate_auto(req: AutoRequest):
             req.gemini_key,
             openrouter_key=req.openrouter_key,
             groq_key=req.groq_key,
+            narration_tone=req.narration_tone,
         )
         out_id = f"{slugify(topic)[:26]}_{job_id[-6:]}"
         voice = _pick_voice(req.voice, lang)
@@ -352,6 +382,7 @@ def api_generate_auto(req: AutoRequest):
             return render_kit_only(
                 script, DATA_DIR, out_id, voice=voice, lang=lang,
                 elevenlabs_key=req.elevenlabs_key, elevenlabs_voice=req.elevenlabs_voice,
+                narration_tone=req.narration_tone, music_vibe=req.music_vibe,
                 progress_cb=cb,
             )
 
@@ -367,10 +398,11 @@ def api_generate_auto(req: AutoRequest):
             visual_theme=req.visual_theme,
             transition_style=req.transition_style,
             series_tag_override=req.series_tag_override,
+            narration_tone=req.narration_tone,
             progress_cb=cb,
         )
 
-    _start_background(jid, worker)
+    _start_background(jid, worker, output_type=out_type)
     return {"job_id": jid}
 
 
@@ -394,6 +426,7 @@ def api_generate_preset(req: PresetRequest):
             return render_kit_only(
                 preset["job"], DATA_DIR, out_id, voice=voice, lang=lang,
                 elevenlabs_key=req.elevenlabs_key, elevenlabs_voice=req.elevenlabs_voice,
+                narration_tone=req.narration_tone, music_vibe=req.music_vibe,
                 progress_cb=cb,
             )
 
@@ -409,10 +442,11 @@ def api_generate_preset(req: PresetRequest):
             visual_theme=req.visual_theme,
             transition_style=req.transition_style,
             series_tag_override=req.series_tag_override,
+            narration_tone=req.narration_tone,
             progress_cb=cb,
         )
 
-    _start_background(jid, worker)
+    _start_background(jid, worker, output_type=out_type)
     return {"job_id": jid}
 
 
@@ -465,6 +499,7 @@ def api_generate_manual(req: ManualRequest):
             return render_kit_only(
                 script, DATA_DIR, out_id, voice=voice, lang=lang,
                 elevenlabs_key=req.elevenlabs_key, elevenlabs_voice=req.elevenlabs_voice,
+                narration_tone=req.narration_tone, music_vibe=req.music_vibe,
                 progress_cb=cb,
             )
 
@@ -480,20 +515,31 @@ def api_generate_manual(req: ManualRequest):
             visual_theme=req.visual_theme,
             transition_style=req.transition_style,
             series_tag_override=req.series_tag_override,
+            narration_tone=req.narration_tone,
             progress_cb=cb,
         )
 
-    _start_background(jid, worker)
+    _start_background(jid, worker, output_type=out_type)
     return {"job_id": jid}
 
 
 @app.get("/api/status/{job_id}")
 def api_status(job_id: str):
+    now_ts = time.time()
     with JOBS_LOCK:
         job = JOBS.get(job_id)
         if not job:
             raise HTTPException(status_code=404, detail="İş bulunamadı.")
-        return dict(job)
+        snap = dict(job)
+    started = float(snap.get("started_at") or now_ts)
+    if snap.get("status") == "running":
+        snap["elapsed_sec"] = max(0, int(round(now_ts - started)))
+        snap["eta_sec"] = _estimate_eta_sec(snap, now_ts)
+    else:
+        fin = float(snap.get("finished_at") or now_ts)
+        snap["elapsed_sec"] = max(0, int(round(fin - started)))
+        snap["eta_sec"] = 0
+    return snap
 
 
 @app.get("/api/media/{filename}")
@@ -529,6 +575,7 @@ def api_search_media(req: SearchMediaRequest):
 
 @app.post("/api/rerender")
 def api_rerender(req: RerenderRequest):
+    out_type = "video"
     import copy
 
     with JOBS_LOCK:
@@ -583,10 +630,11 @@ def api_rerender(req: RerenderRequest):
             visual_theme=req.visual_theme,
             transition_style=req.transition_style,
             series_tag_override=req.series_tag_override,
+            narration_tone=req.narration_tone,
             progress_cb=cb,
         )
 
-    _start_background(jid, worker)
+    _start_background(jid, worker, output_type=out_type)
     return {"job_id": jid}
 
 
